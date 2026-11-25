@@ -16,6 +16,7 @@ import {
   purgeNote, recordNoteSend, renderNoteDelivery, setNoteStatus, updateNote,
   type NoteView,
 } from '../core/notes/note.ts'
+import { sanitizeLayout } from '../core/notes/layout.ts'
 import { findSimilar, RELATED_THRESHOLD } from '../core/notes/rules.ts'
 import { bi, MishuError, type Lang } from '../core/i18n.ts'
 import type { Category, Repeat } from '../core/recur.ts'
@@ -44,6 +45,13 @@ export interface NoteApiDeps {
 }
 
 class NoteApiError extends Error {}
+
+/**
+ * 墙上那张纸贴哪儿了。这不是便签本身的一部分（便签只有字和状态），所以不走
+ * notes 表，跟着 kv 走；便签删掉之后这里留的坐标也就没人读了，等下次写回来
+ * 的时候顺手清掉。
+ */
+const LAYOUT_KEY = 'notes.layout'
 
 const text = (value: unknown, max = 400): string | undefined => {
   if (typeof value !== 'string') return undefined
@@ -227,6 +235,31 @@ export function noteHandlers(deps: NoteApiDeps): Record<string, Handler> {
       if (store.noteById(id) === undefined) throw new NoteApiError(bi('这条便签不在了', 'that note is gone')[lang])
       recordNoteSend(store, id, target, typeof body.text === 'string' ? body.text.slice(0, 20_000) : null, deps.now())
       return { note: view(store, store.noteById(id)!, lang) }
+    },
+
+    /**
+     * 墙上的摆位。读的时候顺手把已经不在了的便签剔掉 —— 删掉一条便签之后，
+     * 它留在墙上的坐标谁也不该再看到。
+     */
+    '/note-layout': async (body) => {
+      const lang = langOf(body)
+      const store = deps.store(lang)
+      if (body.set === undefined) {
+        const layout = sanitizeLayout(store.get<unknown>(LAYOUT_KEY))
+        const alive = layout.pinned.filter(id => store.noteById(id) !== undefined)
+        if (alive.length !== layout.pinned.length) {
+          const kept: Record<string, typeof layout.spots[string]> = {}
+          for (const id of alive) kept[id] = layout.spots[id]!
+          layout.pinned = alive
+          layout.spots = kept
+          store.set(LAYOUT_KEY, layout)
+        }
+        return { layout }
+      }
+      // 写回来的就是用户拖出来的那几个数：夹过一遍再进库，坏数据只让卡片回中间。
+      const layout = sanitizeLayout(body.layout)
+      store.set(LAYOUT_KEY, layout)
+      return { layout }
     },
 
     /** One Markdown file of everything, for grep, Obsidian or a backup. */

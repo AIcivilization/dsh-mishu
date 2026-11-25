@@ -10,7 +10,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { AskAI, type OpenChat } from './AskAI.tsx'
-import { settingsApi, type AccountDraft, type AccountView, type DeviceView, type SettingsView, type WatchDraft, type WatchTest, type WatchView } from './api.ts'
+import { settingsApi, type AccountDraft, type AccountView, type DeviceView, type FeedbackRepoChoice, type FeedbackSettingsView, type SettingsView, type WatchDraft, type WatchTest, type WatchView } from './api.ts'
 import { Fold, FoldGroup } from './Fold.tsx'
 import { Modal } from './Modal.tsx'
 import { NotifySection } from './Notify.tsx'
@@ -117,6 +117,8 @@ export function MishuSettings({ lang, locale, openChat, onSaved }: {
         {!token.found || pasting
           ? <GithubConnect view={view} lang={lang} locale={locale} onSaved={(next, login) => { setPasting(false); setGithubTest(t.sTokenSaved(login)); take({ ok: true, view: next }) }} onCancel={token.found ? () => setPasting(false) : undefined} />
           : null}
+
+        <FeedbackSection view={view} lang={lang} locale={locale} take={take} />
 
         <h3>{t.sMail}</h3>
         <p className="mishu-hint">{t.sMailPrivacy}</p>
@@ -632,4 +634,131 @@ function hostOf(url: string): string {
   } catch {
     return ''
   }
+}
+
+/** Minutes offered for how often to look at your repos. */
+const FEEDBACK_INTERVALS = [2, 3, 5, 10, 15, 30, 60]
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+
+/**
+ * Feedback on your repos: new issues, PRs from others, Discussions and
+ * replies that wait on you. Switches save at once; the ticked repos and
+ * the teammates are saved with the button. The repo list is read from
+ * GitHub when the section opens, not on every page load.
+ */
+function FeedbackSection({ view, lang, locale, take }: {
+  view: SettingsView; lang: UiLang; locale: () => string
+  take: (result: { ok: true; view: SettingsView } | { ok: false; message: string }, saved?: string) => void
+}) {
+  const t = TEXT[lang]
+  const f = view.feedback
+  const savedKey = f.settings.repos.join('\n')
+  const teamText = f.settings.team.join(' ')
+  const [picked, setPicked] = useState<string[]>(f.settings.repos)
+  const [team, setTeam] = useState(teamText)
+  const [choices, setChoices] = useState<FeedbackRepoChoice[] | undefined>()
+  const [listError, setListError] = useState<string | undefined>()
+  const [loading, setLoading] = useState(false)
+  const [filter, setFilter] = useState('')
+  const [busy, setBusy] = useState(false)
+  // What the host keeps wins: after a save (or another tab's), show its version.
+  useEffect(() => { setPicked(savedKey === '' ? [] : savedKey.split('\n')) }, [savedKey])
+  useEffect(() => { setTeam(teamText) }, [teamText])
+
+  const githubOff = !view.settings.githubEnabled
+  const on = f.settings.enabled && !githubOff
+  const loadChoices = async () => {
+    setLoading(true)
+    setListError(undefined)
+    const r = await settingsApi.feedbackRepos(locale())
+    setLoading(false)
+    if (r.ok) setChoices(r.repos)
+    else setListError(r.message)
+  }
+  useEffect(() => { if (on && choices === undefined) void loadChoices() }, [on])
+
+  const save = async (patch: Partial<Omit<FeedbackSettingsView, 'repos' | 'team'>> & { repos?: string[]; team?: string }) =>
+    take(await settingsApi.saveFeedback(locale(), patch), t.sSaved)
+  const intervals = [...new Set([...FEEDBACK_INTERVALS, f.settings.intervalMinutes])]
+    .filter(m => m >= f.minInterval && m <= f.maxInterval).sort((a, b) => a - b)
+  const isPicked = (name: string) => picked.some(p => same(p, name))
+  const toggle = (name: string) => setPicked(list => (list.some(p => same(p, name)) ? list.filter(p => !same(p, name)) : [...list, name]))
+  const full = picked.length >= f.maxRepos
+  const dirty = picked.join('\n') !== savedKey || team !== teamText
+  const needle = filter.trim().toLowerCase()
+  const rows = (choices ?? []).filter(r => needle === '' || r.fullName.toLowerCase().includes(needle))
+
+  return (
+    <>
+      <h4 className="mishu-subhead">{t.fbTitle}</h4>
+      <p className="mishu-hint">{t.fbHint}</p>
+      <label className="mishu-check">
+        <input type="checkbox" checked={on} disabled={githubOff} onChange={e => { void save({ enabled: e.target.checked }) }} />{t.fbOn}
+      </label>
+      {githubOff ? <p className="mishu-hint">{t.fbNeedsGithub}</p> : null}
+      {on ? (
+        <>
+          <div className="mishu-field">{t.fbRepos}</div>
+          <p className="mishu-hint">{t.fbReposHint(f.maxRepos)}</p>
+          {listError === undefined ? null : <div className="mishu-error">{t.failed}{listError}</div>}
+          {choices === undefined ? (loading ? <p className="mishu-empty">{t.fbReposLoading}</p> : null) : (
+            <>
+              {choices.length > 8 ? (
+                <label className="mishu-field">
+                  <input value={filter} autoComplete="off" spellCheck={false} placeholder={t.fbReposFilter} onChange={e => setFilter(e.target.value)} />
+                </label>
+              ) : null}
+              <div className="mishu-repo-list">
+                {rows.length === 0 ? <p className="mishu-empty">{t.fbReposEmpty}</p> : rows.map((r) => {
+                  const checked = isPicked(r.fullName)
+                  const quiet = r.archived || r.fork || (!r.issues && !r.discussions)
+                  return (
+                    <label key={r.fullName} className={`mishu-repo-row${quiet && !checked ? ' off' : ''}`}>
+                      <input type="checkbox" checked={checked} disabled={!checked && full} onChange={() => toggle(r.fullName)} />
+                      <span className="mishu-repo-name">{r.fullName}</span>
+                      {r.missing ? <span className="mishu-badge mishu-danger">{t.fbMissing}</span> : null}
+                      {r.private ? <span className="mishu-badge">{t.fbPrivate}</span> : null}
+                      {r.fork ? <span className="mishu-badge">{t.fbFork}</span> : null}
+                      {r.archived ? <span className="mishu-badge">{t.fbArchived}</span> : null}
+                      {!r.missing && r.discussions ? <span className="mishu-badge">{t.fbHasDiscussions}</span> : null}
+                      {!r.missing && !r.issues && !r.discussions ? <span className="mishu-badge">{t.fbNothingToRead}</span> : null}
+                    </label>
+                  )
+                })}
+              </div>
+            </>
+          )}
+          <p className="mishu-hint">{picked.length === 0 ? t.fbReposNone : t.fbReposCount(picked.length, f.maxRepos)}</p>
+
+          <div className="mishu-row">
+            <label className="mishu-field">{t.fbEvery}
+              <select value={f.settings.intervalMinutes} onChange={e => { void save({ intervalMinutes: Number(e.target.value) }) }}>
+                {intervals.map(m => <option key={m} value={m}>{t.fbEveryUnit(m)}</option>)}
+              </select>
+            </label>
+            <label className="mishu-check"><input type="checkbox" checked={f.settings.pulls} onChange={e => { void save({ pulls: e.target.checked }) }} />{t.fbPulls}</label>
+          </div>
+          <label className="mishu-check"><input type="checkbox" checked={f.settings.discussions} onChange={e => { void save({ discussions: e.target.checked }) }} />{t.fbDiscussions}</label>
+          <label className="mishu-field">{t.fbTeam}
+            <input value={team} autoComplete="off" spellCheck={false} placeholder={t.fbTeamPlaceholder} onChange={e => setTeam(e.target.value)} />
+          </label>
+          <div className="mishu-actions">
+            <button type="button" className="mishu-btn primary" disabled={!dirty} onClick={() => { void save({ repos: picked, team }) }}>{t.sSave}</button>
+            <button type="button" className="mishu-btn" disabled={loading} onClick={() => { void loadChoices() }}>{t.fbReposRefresh}</button>
+            <button type="button" className="mishu-btn" disabled={busy || picked.length === 0 || dirty} onClick={() => {
+              setBusy(true)
+              void settingsApi.syncFeedback(locale()).then((r) => { setBusy(false); take(r) })
+            }}>{busy ? t.fbChecking : t.fbCheckNow}</button>
+          </div>
+          <div className="mishu-row-explain">
+            <span className="mishu-row-label">{t.fbStatus}</span>
+            <span className={f.last?.error === undefined && f.errors.length === 0 ? '' : 'mishu-danger'}>{f.status}</span>
+          </div>
+          {f.login === null ? null : <p className="mishu-hint">{t.fbYou(f.login)}</p>}
+          <p className="mishu-hint">{t.fbReach}</p>
+        </>
+      ) : null}
+    </>
+  )
 }

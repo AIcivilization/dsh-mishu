@@ -32,6 +32,12 @@ export const REASON_LABELS: Record<string, Bi> = {
   'pr-activity': bi('PR 有新动态', 'PR activity'),
   'issue-activity': bi('issue 有新动态', 'issue activity'),
   'commit-comment': bi('提交有新评论', 'commit comment'),
+  'feedback-new': bi('仓库有新反馈', 'new feedback'),
+  'feedback-reply': bi('反馈有新回复', 'new reply on feedback'),
+  'feedback-waiting': bi('反馈在等你回复', 'feedback waiting on you'),
+  'feedback-answered': bi('你已回复', 'you replied'),
+  'feedback-merged': bi('并入仓库反馈', 'merged into feedback'),
+  'feedback-unwatched': bi('这个仓库不看了', 'repo no longer watched'),
   'check-failed': bi('没查成', 'check failed'),
   unclassified: bi('规则还不认识', 'not recognised'),
   manual: bi('你交代的', 'you told me'),
@@ -63,8 +69,8 @@ export function reasonLabel(reason: string | null, lang: Lang): string {
 /** GitHub matters in the order they usually deserve attention. */
 /** Source items in the order they usually deserve attention: someone waiting on you first. */
 const PRIORITY = [
-  'review-requested', 'mentioned', 'assigned', 'mail-invite', 'mail-to-you', 'mail-bill',
-  'your-pr', 'commit-comment', 'ci-failing', 'fork-upstream-schedule', 'check-failed', 'unclassified',
+  'review-requested', 'mentioned', 'assigned', 'feedback-new', 'feedback-reply', 'mail-invite', 'mail-to-you', 'mail-bill',
+  'feedback-waiting', 'your-pr', 'commit-comment', 'ci-failing', 'fork-upstream-schedule', 'check-failed', 'unclassified',
 ]
 
 function priority(m: Matter): number {

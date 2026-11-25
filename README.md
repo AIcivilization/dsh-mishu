@@ -39,6 +39,19 @@
 
 几十条通知会合并成"事项"：同一工作流在同一分支上的失败算一件事，同一个 fork 的噪音也算一件事。
 
+**仓库反馈**：有人在你的仓库里提 issue、开 PR、在讨论区（Discussions）提问或回复你，几分钟内就提醒你，不用等 15 分钟一次的通知同步，更不用等第二天的简报。它不靠通知（没 Watch 的仓库没有通知，新 issue 的通知理由只是 `subscribed`，过去只会进简报），而是直接读你名下仓库的 issue 列表（默认每 5 分钟，可调 2–60 分钟），按**最后一句是谁说的**判断：
+
+| 理由码 | 意思 |
+|---|---|
+| `feedback-new` | 别人提了新 issue / PR，还没人回 —— 立刻提醒 |
+| `feedback-reply` | 你回过之后对方又说话了 —— 立刻提醒，每次对方再写都会再提醒 |
+| `feedback-waiting` | 第一次看时就已经在等你的（最近 30 天），只放看板不推送 |
+| `feedback-answered` | 最后一句是你（或你填的一起维护的人）说的，自动收起；对方再回就重新打开 |
+
+机器人（`[bot]`、CI 评论）说的话不算。issue / PR / 讨论关了也自动收起；问答类讨论有了被采纳的回答、之后没人再问，也算处理完。
+
+**讨论区**用 GitHub 的 GraphQL 接口读（REST 没有仓库讨论的接口），只读不写：每次看每个仓库最近更新的 25 个讨论，每个讨论看最新 5 条评论和每条下面最新 3 条回复，一次大约花 GraphQL 每小时 5000 点额度里的 2 点。没开讨论区的仓库不会去问。讨论的通知不带编号，小秘书按"仓库 + 标题"把它并到同一张卡片上。不想看讨论区，在设置页关掉"也看 Discussions"。**只看你勾上的仓库**：设置页会列出你能访问的全部仓库（自己的、协作的、组织里的），标出私有、fork、已归档、有没有讨论区，勾哪个看哪个，最多 30 个。没勾的一个请求都不发；以后新建的仓库不会自动加进来，要回来勾上。取消勾选后，这个仓库还开着的反馈卡片会收起（理由 `feedback-unwatched`）；再勾上时重新做一次"第一次检查"。一个都没勾时什么都不看。和通知是同一张卡片：同一个 issue 不会出现两次，通知也不会把"你已回复"改回"有新动态"。
+
 **手动交代**：在任何 DSH 对话里说一句，比如"护照 2027 年 3 月 10 日到期"或"每月 15 号交房租"。模型会整理出日期、重复方式和提前多久提醒，**DSH 弹出审批卡片让你核对，你同意了才存**。到了提醒那天，它出现在待处理里。你说办了，这一期就关闭，下一期按周期自动出现。
 
 默认提前量：证件 90 天，账单 3 天，生日纪念日 7 天，续费续保 7 天，其他 1 天。
@@ -100,7 +113,7 @@
 
 **主动提醒**：不用打开看板也能知道。
 - 每日简报：每天到点（默认 09:00）发一份"要你处理"和"快到期"的清单；没事就不发。
-- 急事立刻提醒：有人请你 review、@ 你、把事分配给你；会议邀请；你交代的事到了当天或已经过期。每件只提醒一次；刚打开提醒时，看板上已有的不算新消息。
+- 急事立刻提醒：有人请你 review、@ 你、把事分配给你；仓库里有新反馈、反馈有新回复；会议邀请；你交代的事到了当天或已经过期。每件只提醒一次；刚打开提醒时，看板上已有的不算新消息。
 - 免打扰（默认 22:00 到 08:00）：这段时间不发，期间出现的急事等结束后一起发。
 - 时间按你浏览器所在的时区算，DSH 跑在别的时区的服务器上也不会错。
 - 发到：这台电脑的系统通知（macOS、Windows、Linux 桌面；服务器上没有），以及飞书群机器人（建一个只有你的群、加一个自定义机器人，把 Webhook 地址粘贴过来；支持签名校验）。飞书的地址和密钥当密码存；提醒内容会经过飞书的服务器。
@@ -168,6 +181,13 @@ dsh plugin --profile <name> add dsh-mishu
       useGhCli: true
       markRead: shadow          # off / shadow / on
       markReadReasons: [merged, closed, recovered, superseded, ref-gone]
+      feedback:                 # 仓库反馈（设置页也能改，页面上改的优先）
+        enabled: true
+        intervalMinutes: 5      # 2–60
+        repos: []               # 只看这些 [owner/name, …]；空就是什么都不看。一般在设置页勾选
+        pulls: true             # 别人开的 PR 也算反馈
+        discussions: true       # 也看讨论区（GraphQL）
+        team: []                # 这些账号回复也算已回复
     leadDays: { document: 90, bill: 3, birthday: 7, renewal: 7, other: 1 }
     upcomingDays: 30            # 简报里"快到了"往后看多少天
     notes:
@@ -178,9 +198,13 @@ dsh plugin --profile <name> add dsh-mishu
 
 **随手贴**：`Alt+Space` 在任何地方敲开一个框，写完 `Ctrl+Enter` 保存 —— 先落盘，再谈别的。便签在「随手贴」页签里，三档：便签 / 归档 / 废纸篓。
 
+页面是一面可以拖动的墙：中间固定一块写字的地方（一行高，够写一句话），它正下方是一行**索引**——你所有的便签都在那儿排着，一条一块小牌子。把哪一块往下拖，它就变成一张大即时贴贴在墙上，位置记在本机，下次打开还在原处；索引里那一条不会消失，右上角多一个点而已。大卡可以拉着右下角改大小，尺寸也会记住。滚轮平移，`⌘/Ctrl + 滚轮` 缩放，底下的胶囊条可以复位视角、把所有卡收回中间。点一张卡或一块牌子打开右侧详情，`Esc` 收起。
+
 | 能力 | 说明 |
 |---|---|
-| 捕获 | `Alt+Space` 或页签里的输入框；快速、离屏、不打断你正在做的事 |
+| 捕获 | 正中那块输入框，或任意地方的 `Alt+Space`；快速、离屏、不打断你正在做的事 |
+| 索引 | 写字区底下那一行牌子：所有便签都在，扫一眼就知道存了什么；拖出来就贴上墙，贴过的在索引里留一个点 |
+| 摆位 | 拖走就贴住，位置和大小存在 kv 里（`notes.layout`），不进 `notes` 表，也不出网；大卡拉右下角改大小 |
 | 归类 | 规则先判（域名指纹、关键词表）；判不出来就留「未分类」，**从不猜** |
 | 日期 | 规则认出「明天」「下周三」「3 月 10 日」「月底」；「有空」「改天」故意不认 |
 | +AI | 可选。默认**关着**，关着时便签原文一个字都不出这台电脑；打开后才把原文发给当前对话用的模型 |
@@ -232,6 +256,19 @@ Runs on macOS, Windows and Linux. Speaks Chinese and English.
 | `review-requested` / `mentioned` / `assigned` / `your-pr` / `commit-comment` | Handed to you |
 
 Dozens of notifications fold into a few *items*: all failures of one workflow on one branch are one item, and all noise from one fork is one item.
+
+**Feedback on your repos**: when someone opens an issue or a PR in one of your repos, asks in its Discussions, or answers you there, you hear about it within minutes, not at the next 15-minute notification sync or the next morning's brief. It does not rely on notifications (repos you do not watch send none, and a new issue arrives as plain `subscribed`, which only ever reached the brief). It reads your repos' issue lists directly (every 5 minutes by default, 2–60 adjustable) and goes by **who spoke last**:
+
+| Reason | Meaning |
+|---|---|
+| `feedback-new` | someone opened an issue / PR and nobody has answered — sent right away |
+| `feedback-reply` | they wrote again after you answered — sent right away, again each time they write |
+| `feedback-waiting` | already waiting on the first look (last 30 days): on the board, not pushed |
+| `feedback-answered` | the last word is yours (or a co-maintainer's you listed): closed; it reopens when they answer |
+
+Bots (`[bot]`, CI comments) do not count as speaking. A closed issue / PR / discussion closes too, and so does a Q&A discussion whose answer was accepted when nobody has asked anything since.
+
+**Discussions** are read through GitHub's GraphQL API (REST has none for repository discussions), read-only: each look takes the 25 most recently updated discussions of a repo, with the newest 5 comments and the newest 3 replies under each, about 2 of the 5000 GraphQL points an hour. Repos with Discussions off are not asked. A discussion notification carries no number, so it is matched to its card by repo and title. Turn "Also read Discussions" off on the settings page if you do not want it. **Only the repos you tick are read**: the settings page lists every repo you can reach (your own, ones you collaborate on, your organisations'), marked private, fork, archived and whether Discussions is on; tick the ones to watch, at most 30. Unticked repos get not one request, and a repo you create later is not added by itself. Unticking a repo closes its open feedback cards (`feedback-unwatched`); ticking it again starts with a fresh first look. With nothing ticked, nothing is read. It is the same card as the notification: one issue never shows twice, and a notification never turns "you replied" back into "activity".
 
 **Things you tell it**: in any DSH chat, say "my passport expires on 2027-03-10" or "rent is due on the 15th every month". The model works out the date, the repeat and how early to remind you; **DSH shows an approval card with exactly what was understood, and nothing is saved until you approve it**. On the reminder day the item appears on your list. When you say it is done, that occurrence closes and the next one appears on its own schedule.
 
@@ -296,7 +333,7 @@ The settings follow the secretary's job in four parts: 1. where it looks (GitHub
 
 **Reminders**, without opening the board:
 - Daily brief: at its time (09:00 by default) a list of what needs you and what is coming up; nothing is sent when there is nothing.
-- Urgent items right away: a review requested, a mention, an assignment; a meeting invitation; something you told it that is due today or overdue. Each is sent once; what is already on the board when reminders start is not news.
+- Urgent items right away: a review requested, a mention, an assignment; new feedback on your repos, or a new reply to it; a meeting invitation; something you told it that is due today or overdue. Each is sent once; what is already on the board when reminders start is not news.
 - Quiet hours (22:00 to 08:00 by default): nothing is sent; urgent items from then come when they end.
 - Times follow your browser's time zone, so DSH on a server in another zone still gets them right.
 - Sent to this computer's notifications (macOS, Windows, a Linux desktop; a server has none) and to a Feishu / Lark group bot (a group of just you, a custom bot, its webhook address pasted in; signature verification supported). The bot's address and secret are kept like passwords; what reminders say passes through Feishu's servers.

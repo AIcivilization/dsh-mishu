@@ -13,6 +13,7 @@ import { isDemoted, type DemotionPolicy } from '../matters.ts'
 import type { MishuStore } from '../store.ts'
 import type { GitHubClient, Notification } from './client.ts'
 import { gatherFacts, Lookups } from './facts.ts'
+import { discussionMatterKey, isFeedbackReason } from './feedback.ts'
 import { CLOSING_REASONS, judge, type Verdict } from './rules.ts'
 
 export type MarkReadMode = 'off' | 'shadow' | 'on'
@@ -70,6 +71,11 @@ export async function syncGithub(options: GithubSyncOptions): Promise<GithubSync
   const judged = await mapLimit(notifications, 6, async (n) => {
     const facts = await gatherFacts(n, lookups, now)
     let v = judge(n, facts)
+    // A discussion notification has no number; the feedback card it belongs to is found by repo and title.
+    if (n.subject.type === 'Discussion') {
+      const key = discussionMatterKey(store, n.repository.full_name, n.subject.title)
+      if (key !== undefined) v = { ...v, matterKey: key, kind: 'discussion' }
+    }
     if (v.status === 'done' && isDemoted(store, v.reason, options.demotion)) {
       const demoted = bi(`「${v.reason}」这条规则被你纠正得多，已降级，先交给你看`, `the "${v.reason}" rule was corrected often and is demoted, so this is handed to you`)
       v = {
@@ -101,7 +107,13 @@ export async function syncGithub(options: GithubSyncOptions): Promise<GithubSync
     const counts = { opened: 0, closed: 0 }
     const seen = new Set<string>()
     for (const [key, items] of byMatter) {
-      const matter = applyVerdict(store, SOURCE, combine(items), now, counts)
+      const verdict = combine(items)
+      const existing = store.matterByKey(key)
+      // Feedback on your own repos is judged from who spoke last (feedback.ts).
+      // A notification only says "something happened": it must not undo
+      // "you replied" or replace "waiting on you" with plain "activity".
+      const feedbackOwned = existing !== undefined && verdict.status === 'open' && (isFeedbackReason(existing.reason) || (existing.kind === 'discussion' && existing.reason !== 'feedback-unwatched'))
+      const matter = feedbackOwned ? existing : applyVerdict(store, SOURCE, verdict, now, counts)
       for (const { n, v } of items) {
         seen.add(n.id)
         store.upsertMessage({
@@ -125,7 +137,10 @@ export async function syncGithub(options: GithubSyncOptions): Promise<GithubSync
     }
 
     // Threads that left the unread list were read somewhere else (on GitHub, by email).
-    counts.closed += closeReadElsewhere(store, SOURCE, seen, new Set(byMatter.keys()), now, 'read-on-github')
+    // Open feedback is left alone: it closes when you reply or the issue closes, not because a notice was read.
+    const keep = new Set(byMatter.keys())
+    for (const m of store.mattersOfSource(SOURCE)) if (m.status === 'open' && isFeedbackReason(m.reason)) keep.add(m.key)
+    counts.closed += closeReadElsewhere(store, SOURCE, seen, keep, now, 'read-on-github')
     report.opened = counts.opened
     report.closed = counts.closed
   })

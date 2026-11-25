@@ -10,8 +10,13 @@ export { buildAsk, detailText, type AskRequest } from './ask.ts'
 export { buildBoard, buildDetail, type BoardCard, type BoardData, type CardAction, type DoneGroup, type MatterDetail } from './board.ts'
 export type { CardExplain } from './explain.ts'
 export { renderBrief, renderClosed, renderMatter, reasonLabel, sortOpen, type BriefOptions } from './brief.ts'
-export { GitHubClient, GitHubError, type FetchLike, type Notification } from './github/client.ts'
+export { GitHubClient, GitHubError, type DiscussionItem, type FetchLike, type Notification } from './github/client.ts'
 export { gatherFacts, Lookups, parseCheckSuiteTitle, type Facts } from './github/facts.ts'
+export {
+  DEFAULT_FEEDBACK, describeFeedback, FEEDBACK_MAX_INTERVAL, FEEDBACK_MAX_REPOS, FEEDBACK_MIN_INTERVAL, FEEDBACK_REASONS, FEEDBACK_REPORT_KEY, FEEDBACK_URGENT,
+  discussionMatterKey, discussionThread, feedbackDue, feedbackRepoChoices, feedbackSettings, isFeedbackReason, judgeFeedback, lastWord, parseLogins, parseRepos, saveFeedbackSettings, syncFeedback, waitingFeedback,
+  type FeedbackInput, type FeedbackRepoChoice, type FeedbackReport, type FeedbackSettings, type FeedbackType, type LastWord,
+} from './github/feedback.ts'
 export { CLOSING_REASONS, judge, type Explain, type Verdict } from './github/rules.ts'
 export { syncGithub, type GithubSyncReport, type MarkReadMode } from './github/sync.ts'
 export { DEVICE_SCOPES, GithubDeviceLogin, type DeviceState } from './github/device.ts'

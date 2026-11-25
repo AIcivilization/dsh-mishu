@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { STYLES } from './styles.ts'
+import { DESK_STYLES } from './deskStyles.ts'
 
 /** The key: Alt+Space, the same muscle memory the standalone note plugin used. */
 export const CAPTURE_SHORTCUT = { alt: true, code: 'Space' }
@@ -197,5 +198,8 @@ export const CAPTURE_STYLES = `
 .mishu-capture .mishu-actions{display:flex;gap:8px;justify-content:flex-end}
 `
 
-/** Both style sheets in one tag, so the overlay looks right even on the board's first render. */
-export const ALL_STYLES = `${STYLES}${CAPTURE_STYLES}`
+/**
+ * Every style sheet in one tag, so the overlay looks right even on the first
+ * render — and so the wall's rules are already there when 随手贴 first paints.
+ */
+export const ALL_STYLES = `${STYLES}${DESK_STYLES}${CAPTURE_STYLES}`

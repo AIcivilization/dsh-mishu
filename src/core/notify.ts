@@ -5,10 +5,12 @@
  * Urgent means someone is waiting on you or it is due today:
  *   - things you told it: due today or overdue
  *   - GitHub: a review requested, a mention, an assignment
+ *   - feedback on your own repos: a new issue or PR, or a reply you have not answered
  *   - mail: a meeting invitation
  * Everything else waits for the daily brief. Each urgent item is sent once
- * (again only when it changes reason or due day); turning reminders on does
- * not send what was already on the board. During quiet hours nothing is
+ * (again only when it changes reason or due day, and for feedback whenever
+ * someone writes again); turning reminders on does not send what was already
+ * on the board. During quiet hours nothing is
  * sent; what came up is sent when they end.
  *
  * Times are read in the time zone your browser reported, so a server
@@ -39,7 +41,7 @@ export const DEFAULT_NOTIFY: NotifySettings = {
   channels: { desktop: true, feishu: false },
 }
 
-export const URGENT_REASONS = ['review-requested', 'mentioned', 'assigned', 'mail-invite']
+export const URGENT_REASONS = ['review-requested', 'mentioned', 'assigned', 'feedback-new', 'feedback-reply', 'mail-invite']
 
 export type ChannelId = keyof NotifySettings['channels']
 
@@ -142,7 +144,10 @@ export function urgentMatters(store: MishuStore, today: string): Matter[] {
   ))
 }
 
-const urgentKey = (m: Matter) => `${m.id}:${m.reason ?? ''}:${m.dueDay ?? ''}`
+/** Feedback is news again each time someone writes (its activity moves); everything else once per reason and day. */
+const urgentKey = (m: Matter) => (m.reason ?? '').startsWith('feedback-')
+  ? `${m.id}:${m.reason}:${m.activityAt ?? ''}`
+  : `${m.id}:${m.reason ?? ''}:${m.dueDay ?? ''}`
 
 const SIGN = bi('打开小秘书看板处理。', 'Open the secretary board to handle them.')
 

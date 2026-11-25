@@ -1,5 +1,5 @@
 import Schema from '@deepseek-ai/schemastery'
-import { CLOSING_REASONS, DEFAULT_HOME, GITHUB_CLIENT_ID, DEFAULT_LEAD_DAYS, type Category, type Lang, type MarkReadMode } from '../core/index.ts'
+import { CLOSING_REASONS, DEFAULT_FEEDBACK, DEFAULT_HOME, FEEDBACK_MAX_INTERVAL, FEEDBACK_MIN_INTERVAL, GITHUB_CLIENT_ID, DEFAULT_LEAD_DAYS, type Category, type Lang, type MarkReadMode } from '../core/index.ts'
 
 export interface MishuConfig {
   /** Where the notebook lives, outside DSH. `~` expands. */
@@ -19,6 +19,22 @@ export interface MishuConfig {
     markRead: MarkReadMode
     /** Which closing reasons may mark read when `markRead` is on. */
     markReadReasons: string[]
+    /**
+     * Feedback on your own repos (issues, PRs, replies), read straight from
+     * the repos every few minutes so a new one reaches you right away instead
+     * of waiting for the next notification sync and the daily brief.
+     * The settings page can change all of it; this is the default.
+     */
+    feedback: {
+      enabled: boolean
+      intervalMinutes: number
+      /** `owner/name` of the repos to read; only these. Usually ticked on the settings page. */
+      repos: string[]
+      pulls: boolean
+      /** GitHub Discussions too (read through GraphQL). */
+      discussions: boolean
+      team: string[]
+    }
   }
   /** Default days of warning per category for things you tell it. */
   leadDays: Record<Category, number>
@@ -51,6 +67,15 @@ export const Config: Schema<MishuConfig> = Schema.object({
     markRead: Schema.union(['off', 'shadow', 'on']).default('shadow').description('Mark resolved notifications read on GitHub: off / shadow (only record) / on'),
     markReadReasons: Schema.array(Schema.union([...CLOSING_REASONS])).default(['merged', 'closed', 'recovered', 'superseded', 'ref-gone'])
       .description('Closing reasons allowed to mark read'),
+    feedback: Schema.object({
+      enabled: Schema.boolean().default(DEFAULT_FEEDBACK.enabled).description('Watch feedback on your own repos (new issues, PRs, replies) and remind you right away'),
+      intervalMinutes: Schema.natural().min(FEEDBACK_MIN_INTERVAL).max(FEEDBACK_MAX_INTERVAL).default(DEFAULT_FEEDBACK.intervalMinutes)
+        .description('Minutes between looks at your repos'),
+      repos: Schema.array(Schema.string()).default([]).description('Repos to watch (owner/name); only these are read, empty reads none. Usually ticked on the settings page'),
+      pulls: Schema.boolean().default(DEFAULT_FEEDBACK.pulls).description('Count PRs opened by others as feedback'),
+      discussions: Schema.boolean().default(DEFAULT_FEEDBACK.discussions).description('Read GitHub Discussions too'),
+      team: Schema.array(Schema.string()).default([]).description('Other accounts whose reply counts as answered (co-maintainers)'),
+    }).default({}),
   }).default({}),
   leadDays: Schema.object({
     document: Schema.natural().default(DEFAULT_LEAD_DAYS.document).description('Documents (passport, ID, licence)'),

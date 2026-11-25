@@ -11,6 +11,7 @@ import {
   type Defaults, type GithubSyncReport, type Lang, type MailAccount, type MailFetcher, type MailSyncReport, type MishuStore,
   restartPlan, scheduleRestart, type Channel, type ChannelId, type NotifyReport, type RestartPlan, type RestartStarted, type SecretStore, type TokenResult,
   dueWatches, httpFetch, syncWatch, watchReportKey, watchSources, DEFAULT_NOTIFY, type WatchFetch, type WatchReport, type WatchSource,
+  DEFAULT_FEEDBACK, feedbackDue, feedbackSettings, FEEDBACK_REPORT_KEY, syncFeedback, type FeedbackReport, type FeedbackSettings,
   describeMailError, MishuError, prepareMail, sendMail, verifySmtp, claimDraft, draftToCompose, draftView, editDraft, saveDraft,
   assertCustomFolder, folderPath,
   cancelSchedule as cancelScheduleIn, dueDrafts, scheduledTime, scheduleDraft as scheduleDraftIn,
@@ -37,6 +38,8 @@ export class Runtime {
   /** Where reminders can go; tests swap them for recorders. */
   channels: Record<ChannelId, Channel>
   private notifying: Promise<NotifyReport[]> | undefined
+  /** The look at your repos' feedback in flight, if any. */
+  private feedbackRun: Promise<FeedbackReport | undefined> | undefined
   /** "Sign in with GitHub" in progress, if any; tests swap it to replay GitHub. */
   githubLogin: GithubDeviceLogin
   /** How DSH restarts; tests swap it so they never restart anything. */
@@ -79,6 +82,17 @@ export class Runtime {
 
   settings(): Defaults {
     return this.store === undefined ? this.defaults() : effectiveSettings(this.store, this.defaults())
+  }
+
+  /** Feedback defaults from the profile's config. */
+  feedbackDefaults(): FeedbackSettings {
+    const configured = this.config.github.feedback ?? DEFAULT_FEEDBACK
+    return { ...DEFAULT_FEEDBACK, ...configured, repos: [...configured.repos ?? []], team: [...configured.team ?? []] }
+  }
+
+  /** Feedback settings: the config's defaults with what you set on the page on top. */
+  feedback(): FeedbackSettings {
+    return this.store === undefined ? this.feedbackDefaults() : feedbackSettings(this.store, this.feedbackDefaults())
   }
 
   /** The language fixed by settings, or `undefined` for auto. */
@@ -490,6 +504,45 @@ export class Runtime {
     this.logger.info(`dsh-mishu: github sync ${report.error?.en ?? `ok (${report.notifications} notifications, +${report.opened} open, ${report.closed} closed, ${report.apiCalls} calls)`}`)
   }
 
+  /**
+   * One look at your repos' feedback. Without `force` it only runs when the
+   * interval has passed. Concurrent callers share the look in flight.
+   */
+  syncFeedbackNow(force = false): Promise<FeedbackReport | undefined> {
+    const store = this.store
+    if (store === undefined) return Promise.resolve(undefined)
+    const settings = this.feedback()
+    if (!this.settings().githubEnabled || !settings.enabled) return Promise.resolve(undefined)
+    if (!force && !feedbackDue(store, Date.now(), settings)) return Promise.resolve(undefined)
+    this.feedbackRun ??= (async () => {
+      const token = await this.githubToken()
+      if ('error' in token) {
+        const report: FeedbackReport = { at: Date.now(), repos: [], checked: 0, opened: 0, closed: 0, waiting: 0, apiCalls: 0, errors: [], error: token.error }
+        store.set(FEEDBACK_REPORT_KEY, report)
+        return report
+      }
+      const report = await syncFeedback({ store, gh: new GitHubClient({ token: token.token }), now: Date.now(), settings })
+      // Counts only: repo names and titles never go to the log.
+      this.logger.info(`dsh-mishu: feedback ${report.error?.en ?? `ok (${report.repos.length} repos, ${report.checked} changed, +${report.opened} open, ${report.closed} closed, ${report.waiting} waiting, ${report.apiCalls} calls${report.errors.length > 0 ? `, ${report.errors.length} repo(s) failed` : ''})`}`)
+      return report
+    })().catch((error) => {
+      this.logger.warn(`dsh-mishu: feedback check failed (${(error as Error).message})`)
+      return undefined
+    }).finally(() => { this.feedbackRun = undefined })
+    return this.feedbackRun
+  }
+
+  /**
+   * Called every minute: look at your repos when it is time, and send a
+   * reminder at once if someone is now waiting on you.
+   */
+  async feedbackTick(): Promise<FeedbackReport | undefined> {
+    const report = await this.syncFeedbackNow()
+    // New feedback, or a new reply on a card already open: notify decides what is news.
+    if (report !== undefined && report.error === undefined) await this.notify()
+    return report
+  }
+
   /** One account; the result is also kept as its last report. */
   async syncMailAccount(account: MailAccount): Promise<MailSyncReport | undefined> {
     const store = this.store
@@ -556,6 +609,7 @@ export class Runtime {
     if (store === undefined) return Promise.resolve()
     this.syncing ??= (async () => {
       await this.syncGithubNow(store).catch(error => this.logger.warn(`dsh-mishu: github sync failed (${(error as Error).message})`))
+      await this.syncFeedbackNow(true)
       for (const account of this.accounts().filter(a => a.enabled)) {
         await this.syncMailAccount(account).catch(error => this.logger.warn(`dsh-mishu: mail #${account.id} sync failed (${(error as Error).message})`))
       }

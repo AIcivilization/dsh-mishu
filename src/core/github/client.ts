@@ -6,7 +6,7 @@
  * recorded responses and never touch the network.
  */
 
-export type FetchLike = (url: string, init: { method: string; headers: Record<string, string> }) => Promise<{
+export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{
   status: number
   headers: { get(name: string): string | null }
   text(): Promise<string>
@@ -40,6 +40,9 @@ export interface RepoInfo {
   html_url: string
   parent?: { full_name: string; default_branch: string; owner: { login: string } }
   owner: { login: string }
+  archived?: boolean
+  has_issues?: boolean
+  has_discussions?: boolean
 }
 
 export interface PullInfo {
@@ -95,6 +98,97 @@ export interface CommentInfo {
   user: { login: string; type: string } | null
 }
 
+/** One repo as `/user/repos` lists it: enough to decide whether to watch its feedback. */
+export interface RepoListItem {
+  full_name: string
+  fork: boolean
+  archived: boolean
+  disabled?: boolean
+  has_issues: boolean
+  /** Whether Discussions is turned on for the repo. */
+  has_discussions?: boolean
+  private?: boolean
+  pushed_at?: string | null
+  html_url: string
+}
+
+/**
+ * One issue (or PR — GitHub lists both here) as `/repos/{repo}/issues` lists
+ * it. `comments` is the count, so the last page of comments can be asked for
+ * directly.
+ */
+export interface IssueListItem {
+  number: number
+  title: string
+  body?: string | null
+  html_url: string
+  state: 'open' | 'closed'
+  state_reason?: string | null
+  user: { login: string; type: string } | null
+  comments: number
+  created_at: string
+  updated_at: string
+  closed_at?: string | null
+  pull_request?: unknown
+}
+
+/** Who wrote a discussion, comment or reply; `null` for a deleted account. */
+export interface GraphActor { login: string; __typename: string }
+
+export interface DiscussionPost {
+  createdAt: string
+  url: string
+  bodyText: string
+  author: GraphActor | null
+}
+
+export interface DiscussionComment extends DiscussionPost {
+  /** The newest few replies in this comment's thread. */
+  replies: { nodes: DiscussionPost[] }
+}
+
+/** One discussion as the feedback query reads it. */
+export interface DiscussionItem {
+  number: number
+  title: string
+  bodyText: string
+  url: string
+  createdAt: string
+  updatedAt: string
+  closed: boolean
+  closedAt: string | null
+  isAnswered: boolean | null
+  answer: { createdAt: string; author: GraphActor | null } | null
+  author: GraphActor | null
+  /** The newest few top-level comments, each with its newest replies. */
+  comments: { totalCount: number; nodes: DiscussionComment[] }
+}
+
+/**
+ * A repo's most recently updated discussions, each with its newest comments
+ * and replies. Read-only; the numbers keep one look at about two points of
+ * GitHub's GraphQL budget (5000 an hour).
+ */
+const DISCUSSIONS_QUERY = `query($owner: String!, $name: String!, $first: Int!) {
+  repository(owner: $owner, name: $name) {
+    hasDiscussionsEnabled
+    discussions(first: $first, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      nodes {
+        number title bodyText url createdAt updatedAt closed closedAt isAnswered
+        author { login __typename }
+        answer { createdAt author { login __typename } }
+        comments(last: 5) {
+          totalCount
+          nodes {
+            createdAt url bodyText author { login __typename }
+            replies(last: 3) { nodes { createdAt url bodyText author { login __typename } } }
+          }
+        }
+      }
+    }
+  }
+}`
+
 const API = 'https://api.github.com'
 
 function nextLink(link: string | null): string | undefined {
@@ -117,17 +211,16 @@ export class GitHubClient {
     this.fetch = options.fetch ?? (globalThis.fetch as unknown as FetchLike)
   }
 
-  private async raw(method: string, url: string): Promise<{ status: number; body: unknown; link: string | null }> {
+  private async raw(method: string, url: string, payload?: unknown): Promise<{ status: number; body: unknown; link: string | null }> {
     this.calls++
-    const response = await this.fetch(url, {
-      method,
-      headers: {
-        accept: 'application/vnd.github+json',
-        authorization: `Bearer ${this.token}`,
-        'x-github-api-version': '2022-11-28',
-        'user-agent': 'dsh-mishu',
-      },
-    })
+    const headers: Record<string, string> = {
+      accept: 'application/vnd.github+json',
+      authorization: `Bearer ${this.token}`,
+      'x-github-api-version': '2022-11-28',
+      'user-agent': 'dsh-mishu',
+    }
+    if (payload !== undefined) headers['content-type'] = 'application/json'
+    const response = await this.fetch(url, { method, headers, ...payload === undefined ? {} : { body: JSON.stringify(payload) } })
     const text = await response.text()
     let body: unknown
     try {
@@ -167,6 +260,21 @@ export class GitHubClient {
     return all
   }
 
+  /** Every page of a list, up to `maxPages`. */
+  private async pages<T>(first: string, maxPages: number): Promise<T[]> {
+    const all: T[] = []
+    let url: string | undefined = first
+    let page = 0
+    while (url !== undefined && page < maxPages) {
+      const { status, body, link } = await this.raw('GET', url)
+      if (status < 200 || status >= 300) throw new GitHubError(status, url, (body as { message?: string } | undefined)?.message ?? 'request failed')
+      all.push(...body as T[])
+      url = nextLink(link)
+      page++
+    }
+    return all
+  }
+
   /** Who the token belongs to, for the settings page's connection test. */
   user(): Promise<{ login: string }> {
     return this.get('/user')
@@ -183,6 +291,66 @@ export class GitHubClient {
 
   repo(fullName: string): Promise<RepoInfo> {
     return this.get(`/repos/${fullName}`)
+  }
+
+  /**
+   * Every repo you can reach: your own, ones you collaborate on, and your
+   * organisations', most recently pushed first. Forks and archived ones are
+   * included; the caller decides.
+   */
+  accessibleRepos(maxPages = 5): Promise<RepoListItem[]> {
+    return this.pages(`${API}/user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100`, maxPages)
+  }
+
+  /**
+   * Issues and PRs of a repo updated at or after `since`, newest first.
+   * GET only: listing never marks anything read or touches the repo.
+   */
+  repoIssues(fullName: string, options: { since?: string; state: 'open' | 'all' }, maxPages = 3): Promise<IssueListItem[]> {
+    const since = options.since === undefined ? '' : `&since=${encodeURIComponent(options.since)}`
+    return this.pages(`${API}/repos/${fullName}/issues?state=${options.state}&sort=updated&direction=desc&per_page=100${since}`, maxPages)
+  }
+
+  /**
+   * The newest comments on one issue or PR (its last page of up to 100),
+   * oldest first, as GitHub returns them. `count` is the issue's comment count.
+   */
+  async latestComments(fullName: string, number: number, count: number): Promise<CommentInfo[]> {
+    if (count <= 0) return []
+    const page = Math.max(1, Math.ceil(count / 100))
+    const body = await this.get<CommentInfo[]>(`/repos/${fullName}/issues/${number}/comments?per_page=100&page=${page}`)
+    return body
+  }
+
+  /**
+   * A GraphQL read. GitHub answers 200 with `errors` for most problems (a
+   * missing scope, a repo it cannot see); those are thrown like REST errors.
+   */
+  async graphql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+    const url = `${API}/graphql`
+    const { status, body } = await this.raw('POST', url, { query, variables })
+    const answer = (body ?? {}) as { data?: T; errors?: Array<{ type?: string; message?: string }>; message?: string }
+    if (status < 200 || status >= 300) throw new GitHubError(status, url, answer.message ?? 'request failed')
+    if (answer.errors !== undefined && answer.errors.length > 0) {
+      const first = answer.errors[0]!
+      const code = first.type === 'NOT_FOUND' ? 404 : first.type === 'INSUFFICIENT_SCOPES' || first.type === 'FORBIDDEN' ? 403 : 400
+      throw new GitHubError(code, url, first.message ?? first.type ?? 'GraphQL error')
+    }
+    if (answer.data === undefined) throw new GitHubError(status, url, 'empty GraphQL answer')
+    return answer.data
+  }
+
+  /** The repo's most recently updated discussions; `enabled: false` when Discussions is off there. */
+  async discussions(fullName: string, first = 25): Promise<{ enabled: boolean; items: DiscussionItem[] }> {
+    const [owner, name] = fullName.split('/') as [string, string]
+    const data = await this.graphql<{ repository: { hasDiscussionsEnabled: boolean; discussions: { nodes: Array<DiscussionItem | null> } } | null }>(
+      DISCUSSIONS_QUERY, { owner, name, first },
+    )
+    if (data.repository === null) throw new GitHubError(404, `${API}/graphql`, `repository ${fullName} not found`)
+    return {
+      enabled: data.repository.hasDiscussionsEnabled,
+      items: data.repository.discussions.nodes.filter((d): d is DiscussionItem => d !== null),
+    }
   }
 
   pull(apiUrl: string): Promise<PullInfo> {

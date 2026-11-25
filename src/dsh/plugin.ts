@@ -110,6 +110,11 @@ export function apply(ctx: Context, config: MishuConfig, runtime = new Runtime(c
     firstSync.unref()
     const syncTimer = setInterval(() => { void runtime.syncAll() }, config.github.intervalMinutes * 60_000)
     syncTimer.unref()
+    // Feedback on your own repos is looked at on its own, shorter clock (every
+    // few minutes, as set on the settings page), so a new issue or reply
+    // reaches you without waiting for the next full sync.
+    const feedbackTimer = setInterval(() => { void runtime.feedbackTick() }, 60_000)
+    feedbackTimer.unref()
     // Reminders look at the clock every minute: the brief's time, the end of quiet hours.
     const notifyTimer = setInterval(() => { void runtime.notify() }, 60_000)
     notifyTimer.unref()
@@ -121,11 +126,13 @@ export function apply(ctx: Context, config: MishuConfig, runtime = new Runtime(c
     }, SEND_TICK_MS)
     sendTimer.unref()
     const settings = runtime.settings()
-    ctx.logger.info(`dsh-mishu: notebook ${paths.db}; language ${runtime.lang()}; github ${settings.githubEnabled ? `every ${config.github.intervalMinutes} min, mark read ${settings.markRead}` : 'off'}; ${runtime.accounts().length} mail account(s); secrets in ${runtime.secrets.kind}`)
+    const feedback = runtime.feedback()
+    ctx.logger.info(`dsh-mishu: notebook ${paths.db}; language ${runtime.lang()}; github ${settings.githubEnabled ? `every ${config.github.intervalMinutes} min, mark read ${settings.markRead}, feedback ${feedback.enabled ? `every ${feedback.intervalMinutes} min` : 'off'}` : 'off'}; ${runtime.accounts().length} mail account(s); secrets in ${runtime.secrets.kind}`)
     return async () => {
       clearInterval(tickTimer)
       clearTimeout(firstSync)
       clearInterval(syncTimer)
+      clearInterval(feedbackTimer)
       clearInterval(notifyTimer)
       clearInterval(sendTimer)
       organiser.stop()

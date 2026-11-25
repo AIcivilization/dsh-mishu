@@ -89,7 +89,8 @@ export const STYLES = `
 .mishu-add{border:1px dashed ${LINE_STRONG};border-radius:8px;padding:8px;margin-top:4px}
 .mishu-add-toggle{width:100%;text-align:left;border-style:dashed}
 .mishu-field{display:flex;flex-direction:column;gap:2px;margin-bottom:6px;font-size:12px;color:${MUTED}}
-.mishu-field input,.mishu-field select{font:inherit;font-size:13px;color:${TEXT};background:${LAYER2};border:1px solid ${LINE_STRONG};border-radius:6px;padding:4px 6px;width:100%}
+.mishu-field input,.mishu-field select,.mishu-field textarea{font:inherit;font-size:13px;color:${TEXT};background:${LAYER2};border:1px solid ${LINE_STRONG};border-radius:6px;padding:4px 6px;width:100%}
+.mishu-field textarea{resize:vertical;min-height:52px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
 .mishu-field.mishu-checkbox{flex-direction:row;align-items:flex-start;gap:8px;margin:10px 0 4px;color:${TEXT}}
 .mishu-field.mishu-checkbox input{width:auto;margin-top:2px;flex:none;padding:0}
 .mishu-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -139,6 +140,14 @@ export const STYLES = `
 .mishu-panel .mishu-card-head{font-size:14px;padding:6px 4px}
 .mishu-panel .mishu-card-body{padding:2px 6px 8px}
 .mishu-panel h3{font-size:13px;font-weight:600;margin:14px 0 6px}
+.mishu-panel .mishu-subhead{font-size:12px;font-weight:600;margin:10px 0 4px;color:${TEXT}}
+.mishu-repo-list{max-height:260px;overflow:auto;border:1px solid ${LINE};border-radius:6px;padding:4px 8px;margin:4px 0 6px}
+.mishu-repo-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;padding:3px 0;color:${TEXT};cursor:pointer}
+.mishu-repo-row input{margin:0;cursor:pointer}
+.mishu-repo-row.off{color:${MUTED}}
+.mishu-repo-name{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.mishu-badge{font-size:11px;line-height:16px;color:${MUTED};border:1px solid ${LINE};border-radius:4px;padding:0 4px}
+.mishu-badge.mishu-danger{border-color:currentColor}
 .mishu-fold+.mishu-fold{margin-top:6px}
 .mishu-fold .mishu-fold{background:${LAYER2}}
 .mishu-card-aside{flex:0 0 auto;display:inline-flex;align-items:center;margin-left:auto}

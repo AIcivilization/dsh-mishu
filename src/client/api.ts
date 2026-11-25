@@ -141,6 +141,19 @@ export interface SettingsView {
     deviceLogin: boolean
     lastSync: { at: number; notifications: number; error?: { zh: string; en: string } } | null
   }
+  /** Feedback on your own repos: new issues, PRs and replies waiting on you. */
+  feedback: {
+    settings: FeedbackSettingsView
+    minInterval: number
+    maxInterval: number
+    maxRepos: number
+    /** "checked 5 repos at 11-24 09:30; 2 waiting on you" or the error. */
+    status: string
+    login: string | null
+    repos: string[]
+    errors: Array<{ repo: string; error: string }>
+    last: { at: number; waiting: number; checked: number; error?: { zh: string; en: string } } | null
+  }
   secrets: { kind: string; available: boolean; why?: string; file?: { path: string; why: string } }
   accounts: AccountView[]
   watches: WatchView[]
@@ -153,6 +166,29 @@ export interface SettingsView {
   presets: PresetView[]
   /** DSH's own scheduled tasks; null when this Host has no Schedule service. */
   schedule: ScheduleView | null
+}
+
+/** One repo you can tick for feedback. */
+export interface FeedbackRepoChoice {
+  fullName: string
+  private: boolean
+  fork: boolean
+  archived: boolean
+  issues: boolean
+  discussions: boolean
+  pushedAt: string | null
+  checked: boolean
+  /** Ticked earlier, but this token no longer reaches it. */
+  missing: boolean
+}
+
+export interface FeedbackSettingsView {
+  enabled: boolean
+  intervalMinutes: number
+  repos: string[]
+  pulls: boolean
+  discussions: boolean
+  team: string[]
 }
 
 export interface ScheduleTaskView {
@@ -236,6 +272,10 @@ export const settingsApi = {
   testWatch: (lang: string, watch: WatchDraft) => post<WatchTest>('/watch/test', { lang, watch }),
   deleteWatch: (lang: string, id: number) => post<{ view: SettingsView }>('/watch/delete', { lang, id }),
   syncWatch: (lang: string, id: number) => post<{ board: BoardData; view: SettingsView }>('/watch/sync', { lang, id }),
+  saveFeedback: (lang: string, feedback: Partial<Omit<FeedbackSettingsView, 'repos' | 'team'>> & { repos?: string | string[]; team?: string | string[] }) =>
+    post<{ view: SettingsView }>('/feedback/save', { lang, feedback }),
+  feedbackRepos: (lang: string) => post<{ repos: FeedbackRepoChoice[] }>('/feedback/repos', { lang }),
+  syncFeedback: (lang: string) => post<{ board: BoardData; view: SettingsView }>('/feedback/sync', { lang }),
   armBrief: (lang: string) => post<{ view: SettingsView; schedule: ScheduleView }>('/schedule/brief/arm', { lang }),
   disarmBrief: (lang: string) => post<{ view: SettingsView; schedule: ScheduleView }>('/schedule/brief/disarm', { lang }),
   runTask: (lang: string, id: string) => post<{ schedule: ScheduleView }>('/schedule/run', { lang, id }),

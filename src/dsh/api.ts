@@ -20,6 +20,7 @@ import {
   setStatusByUser, snoozeByUser, stopSeries, tickManual,
   type AskRequest, type BoardData, type ChannelId, type DeviceState, type NotifySettings, type Category, type Lang, type MailAccount, type MailMarkAction, type MailSyncReport, type MishuStore, type SeriesInput, type UserSettings,
   deleteWatch, describeKeywords, describeWatch, parseKeywords, readWatchBody, resolveWatch, saveWatch, watchById, watchReportKey, watchSources, type WatchInput, type WatchReport, type WatchSource,
+  describeFeedback, feedbackRepoChoices, FEEDBACK_MAX_REPOS, FEEDBACK_MAX_INTERVAL, FEEDBACK_MIN_INTERVAL, FEEDBACK_REPORT_KEY, saveFeedbackSettings, type FeedbackInput, type FeedbackReport,
 } from '../core/index.ts'
 import { resolveAccount, smtpOf } from '../core/mail/account.ts'
 import { verifySmtp } from '../core/mail/send.ts'
@@ -160,6 +161,20 @@ export function apiHandlers(runtime: Runtime, clock: () => number = Date.now): R
         deviceLogin: runtime.config.github.clientId !== '',
         lastSync: store.get('github.lastSync') ?? null,
       },
+      feedback: (() => {
+        const report = store.get<FeedbackReport>(FEEDBACK_REPORT_KEY)
+        return {
+          settings: runtime.feedback(),
+          minInterval: FEEDBACK_MIN_INTERVAL,
+          maxInterval: FEEDBACK_MAX_INTERVAL,
+          maxRepos: FEEDBACK_MAX_REPOS,
+          status: describeFeedback(report, lang, clock()),
+          login: report?.login ?? null,
+          repos: report?.repos ?? [],
+          errors: report?.errors ?? [],
+          last: report === undefined ? null : { at: report.at, waiting: report.waiting, checked: report.checked, ...report.error === undefined ? {} : { error: report.error } },
+        }
+      })(),
       secrets: {
         kind: runtime.secrets.kind,
         available: secrets.available,
@@ -285,6 +300,37 @@ export function apiHandlers(runtime: Runtime, clock: () => number = Date.now): R
       const store = need(langOf(body))
       saveSettings(store, (body.settings ?? {}) as UserSettings, clock())
       return { view: await settingsView(langOf(body)) }
+    },
+
+    /** Feedback on your own repos: on/off, how often, which repos, who counts as you. */
+    '/feedback/save': async (body) => {
+      const lang = langOf(body)
+      const store = need(lang)
+      const input = (body.feedback ?? {}) as FeedbackInput
+      const before = runtime.feedback()
+      saveFeedbackSettings(store, input, clock(), runtime.feedbackDefaults())
+      const after = runtime.feedback()
+      // Turned on, or pointed at other repos: look right away instead of in a few minutes.
+      if (after.enabled && (!before.enabled || before.repos.join('\n') !== after.repos.join('\n'))) await runtime.syncFeedbackNow(true)
+      return { view: await settingsView(lang) }
+    },
+
+    /** Every repo you can reach, for ticking which ones feedback reads. Asked on demand, not on every page load. */
+    '/feedback/repos': async (body) => {
+      const lang = langOf(body)
+      need(lang)
+      const token = await runtime.githubToken()
+      if ('error' in token) throw new ApiError(token.error[lang])
+      return { repos: await feedbackRepoChoices(new GitHubClient({ token: token.token }), runtime.feedback()) }
+    },
+
+    /** Look at your repos now. */
+    '/feedback/sync': async (body) => {
+      const lang = langOf(body)
+      const store = need(lang)
+      await runtime.syncFeedbackNow(true)
+      await runtime.notify()
+      return { board: board(store, lang), view: await settingsView(lang) }
     },
 
     '/github/test': async (body) => {
