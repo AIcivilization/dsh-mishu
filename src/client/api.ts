@@ -225,9 +225,10 @@ export interface PluginUpdateReport {
   current: string | null
   updated: Array<{ name: string; from: string; to: string }>
   failed: Array<{ name: string; error: string }>
-  skipped: Array<{ name: string; why: string }>
+  skipped: Array<{ name: string; why: string; version?: string }>
   restartNeeded: boolean
   error: string | null
+  minAgeDays?: number
 }
 
 export const pluginUpdateApi = {

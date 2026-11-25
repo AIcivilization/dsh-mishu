@@ -13,7 +13,8 @@ import { apiHandlers } from '../src/dsh/api.ts'
 import { Config } from '../src/dsh/config.ts'
 import { Runtime } from '../src/dsh/runtime.ts'
 
-const version = (v: string, over: Partial<PluginVersionLike> = {}): PluginVersionLike => ({ version: v, bundle: true, prerelease: false, ...over })
+/** Published long before any test clock (some tests run at 1970), so the age rule only bites where a test means it to. */
+const version = (v: string, over: Partial<PluginVersionLike> = {}): PluginVersionLike => ({ version: v, bundle: true, prerelease: false, publishedAt: '1969-01-01T00:00:00Z', ...over })
 
 const bundle = (name: string, over: Partial<PluginBundleLike> = {}): PluginBundleLike => ({
   name, installed: true, official: false, availability: 'profile', update: 'registry', version: '1.0.0', ...over,
@@ -241,4 +242,29 @@ test('a run that throws outright settles instead of leaving the button disabled 
   const report = updater.report()
   assert.equal(report.running, false)
   assert.equal(report.error, 'profile unreadable')
+})
+
+test('a version only days old waits; an older newer one may still go, and the report says what waits', async () => {
+  const now = Date.parse('2026-11-25T12:00:00Z')
+  const day = 86_400_000
+  const age = { now, minAgeMs: 3 * day }
+  const fresh = version('3.0.0', { publishedAt: new Date(now - day).toISOString() })
+  const settled = version('2.5.0', { publishedAt: new Date(now - 10 * day).toISOString() })
+  assert.equal(pickUpdateVersion([fresh, settled], age)?.version, '2.5.0', 'the settled release goes, the fresh one waits')
+  assert.equal(pickUpdateVersion([fresh], age), undefined)
+  assert.equal(pickUpdateVersion([version('3.0.0', { publishedAt: undefined })], age), undefined, 'an unknown publish time counts as new')
+  assert.equal(pickUpdateVersion([fresh], { now, minAgeMs: 0 })?.version, '3.0.0', '0 days turns the wait off')
+
+  const installs: string[] = []
+  const manager: PluginManagerLike = {
+    listBundles: async () => [bundle('dsh-a'), bundle('dsh-b')],
+    listVersions: async name => ({ status: 'listed', installed: '1.0.0', registry: 'https://registry.npmjs.org/', versions: name === 'dsh-a' ? [fresh, settled] : [fresh] }),
+    updateBundle: async (name, to) => { installs.push(`${name}@${to}`); return { result: { application: 'applied' } } },
+  }
+  const updater = new PluginUpdater(manager, () => now, 'dsh-mishu', 3)
+  await updater.start()
+  const report = updater.report()
+  assert.deepEqual(installs, ['dsh-a@2.5.0'])
+  assert.deepEqual(report.skipped, [{ name: 'dsh-a', why: 'too-new', version: '3.0.0' }, { name: 'dsh-b', why: 'too-new', version: '3.0.0' }])
+  assert.equal(report.minAgeDays, 3)
 })

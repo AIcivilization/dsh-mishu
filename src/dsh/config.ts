@@ -40,6 +40,8 @@ export interface MishuConfig {
   leadDays: Record<Category, number>
   /** How far ahead the brief lists things not yet due for a reminder. */
   upcomingDays: number
+  /** The top bar's "update plugins": a version must have been out this many days (0: no wait). */
+  pluginUpdate: { minAgeDays: number }
   notes: {
     /**
      * Whether a saved note may be handed to the model for a title, points and
@@ -85,6 +87,9 @@ export const Config: Schema<MishuConfig> = Schema.object({
     other: Schema.natural().default(DEFAULT_LEAD_DAYS.other).description('Everything else'),
   }).default({}),
   upcomingDays: Schema.natural().min(1).default(30).description('Days ahead the brief looks for upcoming items'),
+  pluginUpdate: Schema.object({
+    minAgeDays: Schema.natural().default(3).description('Update plugins only to versions out at least this many days (supply-chain guard; 0 turns it off)'),
+  }).default({}),
   notes: Schema.object({
     organise: Schema.boolean().default(false)
       .description('Let the model add a title, points and a date to a saved note (sends the note text to the model provider)'),

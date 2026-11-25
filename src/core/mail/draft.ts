@@ -66,6 +66,11 @@ export function editDraft(store: MishuStore, account: MailAccount, id: string, r
   const current = store.draftById(id)
   if (current === undefined || current.account !== account.id) throw new MishuError(bi('这封草稿已经不在了', 'this draft is gone'))
   if (current.state === 'sent') throw new MishuError(bi('这封草稿已经发出去了', 'this draft has already been sent'))
+  // What was approved for a schedule is what goes: no edits while it is on the clock.
+  if (current.state === 'scheduled') {
+    throw new MishuError(bi('这封草稿排了定时，要先取消定时才能改；改完再重新定时。', 'this draft is scheduled; cancel the schedule before editing it, then schedule it again.'))
+  }
+  if (current.state === 'sending') throw new MishuError(bi('这封草稿正在发送，不能改。', 'this draft is being sent and cannot be edited.'))
   if (current.revision !== revision) {
     throw new MishuError(bi(
       `这封草稿在别处改过了（现在是第 ${current.revision} 版，你改的是第 ${revision} 版），先刷新再改。`,

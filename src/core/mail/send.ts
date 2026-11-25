@@ -244,6 +244,10 @@ export async function sendMail(account: MailAccount, password: string, mail: Pre
     connectionTimeout: 20_000,
     greetingTimeout: 15_000,
     socketTimeout: 60_000,
+    // Attachments are read here and handed over as content: nodemailer itself
+    // never reads a path or fetches a URL named in a message.
+    disableFileAccess: true,
+    disableUrlAccess: true,
   })
   try {
     const files = await Promise.all(mail.attachments.map(async file => ({

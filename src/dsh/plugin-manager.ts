@@ -8,7 +8,7 @@
  * service (an older DSH) simply has no updater, and the button says so.
  */
 
-import { PluginUpdater, type PluginManagerLike } from '../core/plugin-update.ts'
+import { DEFAULT_MIN_AGE_DAYS, PluginUpdater, type PluginManagerLike } from '../core/plugin-update.ts'
 
 interface ServiceScope {
   pluginManager?: unknown
@@ -40,11 +40,12 @@ export function watchPluginManager(
   ctx: InjectingCtx,
   attach: (updater: PluginUpdater | undefined) => void,
   clock: () => number = Date.now,
+  minAgeDays: number = DEFAULT_MIN_AGE_DAYS,
 ): void {
   ctx.effect(() => () => { attach(undefined) }, 'dsh-mishu: plugin manager lifetime')
   ctx.inject(['pluginManager'], (scope) => {
     const manager = asPluginManager(scope.pluginManager ?? (typeof scope.get === 'function' ? scope.get('pluginManager') : undefined))
     if (manager === undefined) return
-    attach(new PluginUpdater(manager, clock))
+    attach(new PluginUpdater(manager, clock, 'dsh-mishu', minAgeDays))
   })
 }

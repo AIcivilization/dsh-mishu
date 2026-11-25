@@ -17,7 +17,7 @@ import type { MishuConfig } from './config.ts'
 import { API_BASE, apiHandlers, handle } from './api.ts'
 import { Runtime } from './runtime.ts'
 import type { ScheduleLike } from './schedule.ts'
-import { MAIL_APPROVAL_TOOLS, mailApproval, registerMailTools, type MailToolDeps } from './mail-tools.ts'
+import { ApprovalRefused, MAIL_APPROVAL_TOOLS, mailApproval, registerMailTools, type MailToolDeps } from './mail-tools.ts'
 import { watchPluginManager } from './plugin-manager.ts'
 import { noteHandlers } from './notes-api.ts'
 import { createOrganiser } from './notes-ai.ts'
@@ -185,11 +185,18 @@ export function apply(ctx: Context, config: MishuConfig, runtime = new Runtime(c
       const decision = await next()
       if (decision.kind !== 'allow') return decision
       const lang = runtime.lang()
-      const card = exec.name === ADD_TOOL
-        ? addApproval(exec.arguments, runtime.settings().leadDays, Date.now())
-        : (MAIL_APPROVAL_TOOLS as readonly string[]).includes(exec.name)
-          ? await mailApproval(exec.name, (exec.arguments ?? {}) as Record<string, unknown>, mailDeps)
-          : undefined
+      let card
+      try {
+        card = exec.name === ADD_TOOL
+          ? addApproval(exec.arguments, runtime.settings().leadDays, Date.now())
+          : (MAIL_APPROVAL_TOOLS as readonly string[]).includes(exec.name)
+            ? await mailApproval(exec.name, (exec.arguments ?? {}) as Record<string, unknown>, mailDeps)
+            : undefined
+      } catch (error) {
+        // A mail call that needs a card and could not be checked is denied, never let through.
+        const reason = error instanceof ApprovalRefused ? error.text[lang] : (lang === 'zh' ? '小秘书没法核对这次操作，所以拦下了。' : 'The secretary could not check this call, so it was stopped.')
+        return { kind: 'deny', reason }
+      }
       // Invalid arguments run and fail in execute with the reason; nothing is saved or sent.
       if (card === undefined) return decision
       return { kind: 'ask', reason: card[lang], displayReason: { en: card.en, zh: card.zh, 'zh-CN': card.zh } }
@@ -226,7 +233,7 @@ export function apply(ctx: Context, config: MishuConfig, runtime = new Runtime(c
 
   // DSH's own plugin manager: the page's "更新 DSH 插件" button goes through it,
   // the same path DSH's plugin page takes. Optional on an older Host.
-  watchPluginManager(ctx as unknown as Parameters<typeof watchPluginManager>[0], (updater) => { runtime.updater = updater })
+  watchPluginManager(ctx as unknown as Parameters<typeof watchPluginManager>[0], (updater) => { runtime.updater = updater }, Date.now, config.pluginUpdate.minAgeDays)
 
   // DSH's own scheduled tasks ("自动化任务"). Optional: a Host without the
   // service simply keeps the brief as a desktop notification.

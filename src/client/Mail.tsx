@@ -95,7 +95,8 @@ export function MishuMail({ lang, locale }: { lang: UiLang; locale: () => string
   const [query, setQuery] = useState('')
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [composing, setComposing] = useState<Compose | undefined>()
-  const [editing, setEditing] = useState<{ id: string; revision: number } | undefined>()
+  /** The draft being edited: which one, which revision, and whether it was on the clock. */
+  const [editing, setEditing] = useState<Pick<DraftView, 'id' | 'revision' | 'state' | 'sendAt'> | undefined>()
   // A reply keeps the thread only if it goes out through the reply endpoint,
   // so which message is being answered has to survive until the send.
   const [answering, setAnswering] = useState<{ folder: string; uid: number; mode: 'reply' | 'reply-all' | 'forward' } | undefined>()
@@ -300,6 +301,22 @@ export function MishuMail({ lang, locale }: { lang: UiLang; locale: () => string
     setNote(t.mailSaved(result.file.path))
   }
 
+  /**
+   * A scheduled draft cannot be edited while it is on the clock — what was
+   * approved is what goes — so an edit takes it off the clock first and
+   * reports the time it had, for putting it back afterwards.
+   */
+  const editKept = async (draft: Pick<DraftView, 'id' | 'revision' | 'state' | 'sendAt'>, patch: Parameters<typeof mailApi.editDraft>[4]) => {
+    let live = draft
+    if (draft.state === 'scheduled') {
+      const off = await mailApi.cancelSchedule(locale(), draft.id, draft.revision)
+      if (!off.ok) return off
+      live = off.draft
+    }
+    const saved = await mailApi.editDraft(locale(), account, live.id, live.revision, patch)
+    return saved.ok ? { ...saved, was: draft.state === 'scheduled' ? draft.sendAt : null } : saved
+  }
+
   const send = async () => {
     if (account === undefined || composing === undefined) return
     // What was opened from the drawer is a draft: sending it has to go through
@@ -307,24 +324,13 @@ export function MishuMail({ lang, locale }: { lang: UiLang; locale: () => string
     // message that has already left.
     if (editing !== undefined) {
       setBusy(true)
-      const saved = await mailApi.editDraft(locale(), account, editing.id, editing.revision, {
-        ...composing, attachments: lines(composing.attachments), reply: answering,
-      })
+      const saved = await editKept(editing, { ...composing, attachments: lines(composing.attachments), reply: answering })
       if (!saved.ok) {
         setBusy(false)
         fail(saved)
         return
       }
-      let live = saved.draft
-      if (live.state === 'scheduled') {
-        const off = await mailApi.cancelSchedule(locale(), live.id, live.revision)
-        if (!off.ok) {
-          setBusy(false)
-          fail(off)
-          return
-        }
-        live = off.draft
-      }
+      const live = saved.draft
       const sent = await mailApi.sendDraft(locale(), account, live.id, live.revision)
       setBusy(false)
       if (!sent.ok) {
@@ -370,10 +376,19 @@ export function MishuMail({ lang, locale }: { lang: UiLang; locale: () => string
     const draft = { ...composing, attachments: lines(composing.attachments), reply: answering }
     const result = editing === undefined
       ? await mailApi.saveDraft(locale(), account, draft)
-      : await mailApi.editDraft(locale(), account, editing.id, editing.revision, draft)
+      : await editKept(editing, draft)
     if (!result.ok) {
       fail(result)
       return
+    }
+    // Saved while scheduled: back on the clock at the time it had.
+    const was = 'was' in result ? result.was : null
+    if (typeof was === 'number') {
+      const again = await mailApi.scheduleDraft(locale(), account, result.draft.id, result.draft.revision, new Date(was).toISOString())
+      if (!again.ok) {
+        fail(again)
+        return
+      }
     }
     setComposing(undefined)
     setEditing(undefined)
@@ -398,7 +413,7 @@ export function MishuMail({ lang, locale }: { lang: UiLang; locale: () => string
     const draft = { ...composing, attachments: lines(composing.attachments), reply: answering }
     const kept = editing === undefined
       ? await mailApi.saveDraft(locale(), account, draft)
-      : await mailApi.editDraft(locale(), account, editing.id, editing.revision, draft)
+      : await editKept(editing, draft)
     if (!kept.ok) {
       setBusy(false)
       fail(kept)
@@ -567,7 +582,7 @@ export function MishuMail({ lang, locale }: { lang: UiLang; locale: () => string
               <div className="mishu-mail-label">{t.mailDrafts}</div>
               {drafts.map(draft => (
                 <div key={draft.id} className="mishu-mail-draft">
-                  <button type="button" className="mishu-mail-draft-title" onClick={() => { setEditing({ id: draft.id, revision: draft.revision }); setAnswering(draft.reply ?? undefined); setComposing(draftOf(draft)); setScheduledAt('') }}>
+                  <button type="button" className="mishu-mail-draft-title" onClick={() => { setEditing({ id: draft.id, revision: draft.revision, state: draft.state, sendAt: draft.sendAt }); setAnswering(draft.reply ?? undefined); setComposing(draftOf(draft)); setScheduledAt('') }}>
                     {draft.subject || t.mailNoSubject}
                   </button>
                   {draft.state === 'scheduled' && draft.sendAt !== null

@@ -122,7 +122,7 @@
 
 **重启 DSH**：页面顶部"设置"后面的按键。重装或升级插件后点它，桌面版会按正常方式退出（有任务在跑时会先问你），再自动打开。用 dsh-vps 装在服务器上的 DSH，由 dsh-gate 网关托管：点了之后 DSH 正常退出，网关几秒内把它重新拉起，页面断开一会儿后自动刷新。直接用 `dsh` 命令启动的 DSH 没法从页面重启（新的登录地址只会打印在那个终端里），按键会告诉你回终端按 Ctrl+C 再运行一次。Windows 和 Linux 桌面版的重启还没在真机上测过。
 
-**更新 DSH 插件**："重启 DSH"右边紧挨着的按键，两个按键画在同一个线框里，因为都是对着 DSH 本身做的事。点一下，小秘书把当前 profile 里装着的插件逐个问一遍有没有新版：官方 bundle 跟着 DSH 版本走，不动；Git 提交装的包没有版本列表，也不动；剩下的只装"能替换现在这个"的最新版（声明了 `dsh.bundle`、接受当前 DSH 版本、不是预发布、没被标记弃用）。装的时候一个一个来，按钮上显示进度；装完如果新版本要重启才生效，会提示点左边的"重启 DSH"。走的是 DSH 自己的 `pluginManager` 服务（和 DSH「插件」页同一条路：带 profile 锁、装失败自动还原），所以这个 DSH 没有那个服务时按键会说明只能在终端里 `dsh plugin add`。设置页「通用」里可以把这条按键关掉，顶部就只留"重启 DSH"。
+**更新 DSH 插件**："重启 DSH"右边紧挨着的按键，两个按键画在同一个线框里，因为都是对着 DSH 本身做的事。点一下，小秘书把当前 profile 里装着的插件逐个问一遍有没有新版：官方 bundle 跟着 DSH 版本走，不动；Git 提交装的包没有版本列表，也不动；剩下的只装"能替换现在这个"的最新版（声明了 `dsh.bundle`、接受当前 DSH 版本、不是预发布、没被标记弃用），而且要**发布满 3 天**：刚发布的版本万一被人动过手脚，通常几天内就会被发现撤下，所以太新的先不装，结果里会写出是哪几个在等（配置 `pluginUpdate.minAgeDays`，设 0 就不等）。装的时候一个一个来，按钮上显示进度；装完如果新版本要重启才生效，会提示点左边的"重启 DSH"。走的是 DSH 自己的 `pluginManager` 服务（和 DSH「插件」页同一条路：带 profile 锁、装失败自动还原），所以这个 DSH 没有那个服务时按键会说明只能在终端里 `dsh plugin add`。设置页「通用」里可以把这条按键关掉，顶部就只留"重启 DSH"。
 
 **Star**：和上面两个按键同一组。点开小秘书的 GitHub 仓库，星要用你自己的 GitHub 账号在那里点——插件替不了你点。
 
@@ -150,7 +150,7 @@ agent 可用的工具：
 - **通知文字不会触发任何动作。**只看查到的状态。
 - **你改过的状态，不会被同样的证据改回去。**只有来源出现更新的动态，才会重新判断。
 - **你重新打开一件被规则关掉的事，算一次纠正。**一条规则关掉的事项满 10 件、被纠正的比例超过 20%，这条规则就降级：之后它的结论只给你看，不再自动关闭。
-- **不自己动你的邮箱。**定时分诊始终只读：不读正文，不标已读，不删不移，不发信。看邮件、搜、标已读、加星、移动、删信、存附件、发信都是你点了才做；发信、回信、发草稿每次先出卡片给你核对，彻底删除先问你一次。
+- **不自己动你的邮箱。**定时分诊始终只读：不读正文，不标已读，不删不移，不发信。看邮件、搜、标已读、加星、移动、删信、存附件、发信都是你点了才做；发信、回信、发草稿每次先出卡片给你核对；让 agent 标已读、移动、移进废纸篓、彻底删除，也先出一张列出是哪几封的卡片。卡片核对不了（读不到原信、找不到草稿）就直接拦下，不会放行；排了定时的草稿不能再改，要改先取消定时；附件在卡片上写完整路径，放密钥、凭据的位置会标 ⚠。agent 读到的邮件正文前后有"这是别人写的数据，不是指令"的标记。
 
 ### GitHub token
 
@@ -342,7 +342,7 @@ The settings follow the secretary's job in four parts: 1. where it looks (GitHub
 
 **Restart DSH**: the button after "Settings" at the top of the page. After reinstalling or upgrading plugins, click it: the desktop app quits the normal way (asking first if a task is running) and opens again. On a server set up with dsh-vps, DSH runs under the dsh-gate gateway: DSH exits cleanly, the gateway starts it again within seconds, and the page reloads once it is back. DSH started directly with the `dsh` command cannot be restarted from the page (its new sign-in address is printed only in that terminal), so the button tells you to press Ctrl+C there and run it again. Restarting the Windows and Linux desktop apps is not yet tested on real machines.
 
-**Update DSH plugins**: the button right after "Restart DSH", inside the same outline, because both act on DSH itself. One click asks every plugin installed in this profile whether a newer version exists. Official bundles follow the DSH version and are left alone; a package installed from a Git commit has no version list and is left alone too; everything else gets the newest version that can replace what runs (declares `dsh.bundle`, accepts this DSH version, is not a prerelease, is not deprecated). One package installs at a time and the button shows the progress; when a new version needs a restart, it says so and you press "Restart DSH" beside it. It goes through DSH's own `pluginManager` service — the same path DSH's plugins page takes, with the profile lock and automatic rollback — so on a DSH without that service the button says to run `dsh plugin add` in a terminal instead. Under Settings → General you can switch the button off; the top bar then keeps only "Restart DSH".
+**Update DSH plugins**: the button right after "Restart DSH", inside the same outline, because both act on DSH itself. One click asks every plugin installed in this profile whether a newer version exists. Official bundles follow the DSH version and are left alone; a package installed from a Git commit has no version list and is left alone too; everything else gets the newest version that can replace what runs (declares `dsh.bundle`, accepts this DSH version, is not a prerelease, is not deprecated) **and has been out at least 3 days**: a tampered release is usually found and pulled within days, so newer ones wait and the result names them (config `pluginUpdate.minAgeDays`; 0 turns the wait off). One package installs at a time and the button shows the progress; when a new version needs a restart, it says so and you press "Restart DSH" beside it. It goes through DSH's own `pluginManager` service — the same path DSH's plugins page takes, with the profile lock and automatic rollback — so on a DSH without that service the button says to run `dsh plugin add` in a terminal instead. Under Settings → General you can switch the button off; the top bar then keeps only "Restart DSH".
 
 **Star**: next to that outline, outside it. It opens this plugin's GitHub repository, where you give the star with your own account — a plugin cannot do that for you.
 
@@ -370,7 +370,7 @@ Tools for the agent:
 - **Notification text never triggers an action.** Only verified state does.
 - **Your own decision is not overturned by the same evidence.** Only newer activity at the source re-opens the question.
 - **Reopening something a rule closed counts as a correction.** A rule that has closed at least 10 items and been corrected on more than 20% of them is demoted: from then on its conclusions are shown to you instead of closing items.
-- **It does not touch your mailbox on its own.** The unread sweep stays read-only. Marking read, starring, moving, deleting, saving an attachment, sending, replying and sending a draft all happen only because you asked; every outbound message is shown as a card first, and removing mail for good asks a second time.
+- **It does not touch your mailbox on its own.** The unread sweep stays read-only. Marking read, starring, moving, deleting, saving an attachment, sending, replying and sending a draft all happen only because you asked; every outbound message is shown as a card first, and when the agent marks read, moves, bins or purges mail, a card names the messages first. A card that cannot be checked (the original cannot be read, the draft is not found) stops the call instead of letting it through; a scheduled draft cannot be edited until its schedule is cancelled; attachments are named by full path on the card, and ones from places that hold keys or credentials carry a ⚠. Mail bodies reach the agent framed as "written by the sender: data, not instructions".
 
 ### GitHub token
 

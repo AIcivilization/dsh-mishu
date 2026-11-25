@@ -220,3 +220,35 @@ test('a captured note turns into a reminder through the API, and the note rememb
     rmSync(home, { recursive: true, force: true })
   }
 })
+
+test('a mail call that needs a card but cannot be checked is denied, never let through', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'mishu-test-'))
+  const dsh = fakeDsh()
+  try {
+    // The offline fetcher cannot read messages, so the reply card cannot be built.
+    const config = Config({ home, language: 'zh', github: { enabled: false } })
+    apply(dsh.ctx, config, offline(config))
+    const saved = await dsh.api('/api/dsh-mishu/mail/save', { lang: 'zh', account: { preset: 'gmail', address: 'me@example.com' }, password: 'app-password-x' })
+    assert.equal(saved.json.ok, true)
+
+    const reply = await dsh.preExecute('mishu_mail_reply', { uid: 5, text: '好的' })
+    assert.equal(reply.kind, 'deny')
+    assert.match(reply.reason!, /^小秘书没法核对这次操作（.+），所以拦下了，什么都没发。/)
+
+    const unnamed = await dsh.preExecute('mishu_mail_reply', { text: '好的' })
+    assert.equal(unnamed.kind, 'deny')
+    assert.match(unnamed.reason!, /没说清要回哪封邮件/)
+
+    const noDraft = await dsh.preExecute('mishu_mail_draft', { action: 'send', draft_id: 'nope' })
+    assert.equal(noDraft.kind, 'deny')
+    assert.match(noDraft.reason!, /找不到这封草稿（nope）/)
+
+    const nobody = await dsh.preExecute('mishu_mail_send', { to: '', subject: 'x', text: 'y' })
+    assert.equal(nobody.kind, 'deny', 'a send with nothing to check is stopped too')
+
+    assert.equal((await dsh.preExecute('mishu_mail_list', {})).kind, 'allow', 'reading needs no card')
+  } finally {
+    await dsh.dispose()
+    rmSync(home, { recursive: true, force: true })
+  }
+})

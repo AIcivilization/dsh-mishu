@@ -635,6 +635,9 @@ function UpdatePluginsButton({ lang, locale, setStatus }: {
       const shown = run.failed.slice(0, 3).map(f => t.updatePluginsFailedDetail(f.name, f.error))
       lines.push([t.updatePluginsFailed(run.failed.length), ...shown, ...run.failed.length > 3 ? ['…'] : []].join('\n'))
     }
+    // Newer releases held back by the age rule, so nobody wonders why they did not come.
+    const waiting = run.skipped.filter(s => s.why === 'too-new' && s.version !== undefined)
+    if (waiting.length > 0) lines.push(t.updatePluginsTooNew(waiting.map(s => `${s.name} ${s.version}`).join('、'), run.minAgeDays ?? 3))
     if (run.restartNeeded) lines.push(t.updatePluginsRestart)
     return { ok: run.failed.length === 0, text: lines.join('\n') }
   }
