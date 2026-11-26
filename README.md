@@ -11,7 +11,7 @@
 [![No telemetry](https://img.shields.io/badge/telemetry-none-success)](docs/调研与设计.md#用户数据安全)
 [![DSH Plugin Hub](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/aicivilization/dsh-mishu)
 
-`提醒` `通知` `待办` `收件箱` `秘书` `GitHub` `邮件` `飞书` `Telegram` · `reminder` `notifications` `todo` `inbox` `triage` `secretary`
+`仓库反馈` `issue` `提醒` `通知` `待办` `收件箱` `秘书` `GitHub` `邮件` `飞书` `Telegram` · `repo feedback` `issues` `maintainer` `reminder` `notifications` `todo` `inbox` `triage` `secretary`
 
 [中文](#中文) · [English](#english)
 
@@ -19,9 +19,32 @@
 
 ## 中文
 
-**DSH 小秘书，[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）插件。**替你盯着 GitHub 通知，也记住你交代的事（账单、续费、证件到期、生日）。它会查清楚哪些事已经结束、替你关掉，只把真要你处理的留给你。
+**DSH 小秘书，[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）插件。**有人在你的仓库里提了 issue、在 PR 或讨论区里等你回复，几分钟内就告诉你。它还替你盯着 GitHub 通知，记住你交代的事（账单、续费、证件到期、生日），查清楚哪些事已经结束、替你关掉，只把真要你处理的留给你。
 
 支持 macOS / Windows / Linux，界面中英双语。设计见 [docs/调研与设计.md](docs/调研与设计.md)，需求全景见 [docs/需求清单.md](docs/需求清单.md)。
+
+### 别让用户的反馈沉底
+
+你维护着几个仓库，有人提 issue、开 PR、在讨论区提问，你很可能好几天都不知道：
+
+- 没点 Watch 的仓库，GitHub 根本不发通知；
+- 新 issue 的通知理由只是 `subscribed`，混在一堆 CI 和机器人的通知里；
+- 邮件通知早被过滤掉了，或者淹在收件箱里。
+
+结果就是一个 issue 放了十几天没人回，提的人以为这个项目没人管了。
+
+小秘书不等通知，直接去读你勾上的仓库，默认每 5 分钟看一次，按**最后一句是谁说的**判断：
+
+- 别人说了最后一句：放进"要你处理"，并且马上提醒你（电脑通知、飞书）；
+- 你回复了：自动收起；对方再回，再提醒你；
+- issue 或 PR 关了：自动收起；
+- 机器人的评论不算"有人在等你"。
+
+看得到的有：issue、别人开的 PR、讨论区（Discussions）里的提问和回复。第一次打开时，最近 30 天里已经在等你的会一次列在看板上，不会一下子推几十条提醒。
+
+**怎么打开**：先连好 GitHub，然后 小秘书 → 设置 → ① 它看哪里 → 仓库反馈，打开"盯着我仓库里的反馈，有人提了立刻提醒我"，再勾上要看的仓库。你能访问的仓库都会列出来，包括别人邀请你协作的和组织里的，最多勾 30 个。
+
+**只读**：只读你勾上的仓库，不往 GitHub 写任何东西；没勾的仓库一个请求都不发。完整规则见下面"能做什么"里的"仓库反馈"。
 
 ### 能做什么
 
@@ -237,9 +260,32 @@ dsh plugin --profile <name> add dsh-mishu
 
 ## English
 
-**A secretary plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh).** It watches your GitHub notifications and remembers the dated things you tell it (bills, renewals, document expiries, birthdays). It checks which of them are already resolved and closes those for you, so only what actually needs you stays on the list.
+**A secretary plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh).** When someone opens an issue in one of your repos, or waits for your answer in a PR or a discussion, you hear about it within minutes. It also watches your GitHub notifications and remembers the dated things you tell it (bills, renewals, document expiries, birthdays); it checks which of them are already resolved and closes those for you, so only what actually needs you stays on the list.
 
 Runs on macOS, Windows and Linux. Speaks Chinese and English.
+
+### Don't let feedback sink
+
+You maintain a few repos. Someone opens an issue, sends a PR or asks in Discussions, and quite possibly you don't find out for days:
+
+- repos you don't Watch send no notifications at all;
+- a new issue arrives with the plain reason `subscribed`, among CI runs and bot noise;
+- the notification emails were filtered long ago, or drown in the inbox.
+
+So an issue sits for two weeks without an answer, and whoever filed it decides the project is abandoned.
+
+The secretary does not wait for notifications. It reads the repos you tick directly, every 5 minutes by default, and goes by **who spoke last**:
+
+- someone else spoke last: it goes on your "to handle" list and you are told right away (desktop notification, Feishu);
+- you answered: it closes by itself, and reopens with a new reminder when they write again;
+- the issue or PR was closed: it closes by itself;
+- bot comments do not count as someone waiting on you.
+
+It sees issues, PRs opened by others, and questions and replies in Discussions. The first time you turn it on, what has been waiting for the last 30 days is listed on the board at once instead of firing dozens of reminders.
+
+**Turning it on**: connect GitHub first, then Secretary → Settings → 1. Where it looks → Feedback on your repos, switch on "Watch feedback on my repos and tell me right away" and tick the repos to watch. Every repo you can reach is listed, including ones you were invited to and your organisations', up to 30.
+
+**Read-only**: only the repos you tick are read, nothing is ever written to GitHub, and an unticked repo gets not one request. The full rules are under "Feedback on your repos" in "What it does" below.
 
 ### What it does
 
