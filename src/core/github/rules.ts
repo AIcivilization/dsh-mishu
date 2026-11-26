@@ -34,6 +34,8 @@ export interface Verdict {
   reason: string
   note: Bi | null
   explain: Explain
+  /** Open but out of sight until this day ("you said you would look": three days). */
+  snoozeUntil?: string
 }
 
 /** Reasons that close a matter because the facts show nothing is left to do. */

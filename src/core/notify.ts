@@ -41,7 +41,7 @@ export const DEFAULT_NOTIFY: NotifySettings = {
   channels: { desktop: true, feishu: false },
 }
 
-export const URGENT_REASONS = ['review-requested', 'mentioned', 'assigned', 'feedback-new', 'feedback-reply', 'mail-invite']
+export const URGENT_REASONS = ['review-requested', 'mentioned', 'assigned', 'feedback-new', 'feedback-reply', 'feedback-promised', 'feedback-security', 'mail-invite']
 
 export type ChannelId = keyof NotifySettings['channels']
 

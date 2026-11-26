@@ -98,6 +98,26 @@ export interface CommentInfo {
   user: { login: string; type: string } | null
 }
 
+/** A private vulnerability report (a repository security advisory awaiting triage). */
+export interface AdvisoryItem {
+  ghsa_id: string
+  summary: string
+  html_url: string
+  state: string
+  severity?: string | null
+  created_at: string
+  updated_at: string
+  author?: { login: string } | null
+}
+
+/** What a review says when it has no words of its own. */
+const REVIEW_STATES: Record<string, string> = {
+  APPROVED: 'Approved these changes',
+  CHANGES_REQUESTED: 'Requested changes',
+  COMMENTED: 'Reviewed',
+  DISMISSED: 'Review dismissed',
+}
+
 /** One repo as `/user/repos` lists it: enough to decide whether to watch its feedback. */
 export interface RepoListItem {
   full_name: string
@@ -130,6 +150,9 @@ export interface IssueListItem {
   updated_at: string
   closed_at?: string | null
   pull_request?: unknown
+  /** Labels as GitHub lists them (objects with a name; plain strings in some answers). */
+  labels?: Array<{ name: string } | string>
+  assignees?: Array<{ login: string }> | null
 }
 
 /** Who wrote a discussion, comment or reply; `null` for a deleted account. */
@@ -320,6 +343,38 @@ export class GitHubClient {
     const page = Math.max(1, Math.ceil(count / 100))
     const body = await this.get<CommentInfo[]>(`/repos/${fullName}/issues/${number}/comments?per_page=100&page=${page}`)
     return body
+  }
+
+  /**
+   * A PR's submitted reviews, as comments: a review is someone speaking on the
+   * PR even when it carries no words ("Approved these changes").
+   */
+  async pullReviews(fullName: string, number: number): Promise<CommentInfo[]> {
+    const reviews = await this.get<Array<{ body: string | null; html_url: string; state: string; submitted_at?: string | null; user: { login: string; type: string } | null }>>(
+      `/repos/${fullName}/pulls/${number}/reviews?per_page=100`,
+    )
+    return reviews
+      .filter(r => r.state !== 'PENDING' && typeof r.submitted_at === 'string')
+      .map(r => ({ body: r.body !== null && r.body.trim() !== '' ? r.body : REVIEW_STATES[r.state] ?? 'Reviewed', html_url: r.html_url, created_at: r.submitted_at!, user: r.user }))
+  }
+
+  /** The newest comments on lines of a PR's code (a separate list from the conversation). */
+  async pullReviewComments(fullName: string, number: number): Promise<CommentInfo[]> {
+    const comments = await this.get<CommentInfo[]>(`/repos/${fullName}/pulls/${number}/comments?per_page=50&sort=created&direction=desc`)
+    return comments.slice().reverse()
+  }
+
+  /**
+   * Private vulnerability reports waiting for triage. `undefined` when this
+   * token may not read them here (only admins and security managers can):
+   * that is not an error, there is simply nothing this account could act on.
+   */
+  async triageAdvisories(fullName: string): Promise<AdvisoryItem[] | undefined> {
+    const url = `${API}/repos/${fullName}/security-advisories?state=triage&per_page=100`
+    const { status, body } = await this.raw('GET', url)
+    if (status === 403 || status === 404) return undefined
+    if (status < 200 || status >= 300) throw new GitHubError(status, url, (body as { message?: string } | undefined)?.message ?? 'request failed')
+    return Array.isArray(body) ? body as AdvisoryItem[] : []
   }
 
   /**

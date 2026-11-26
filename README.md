@@ -40,7 +40,14 @@
 - issue 或 PR 关了：自动收起；
 - 机器人的评论不算"有人在等你"。
 
-看得到的有：issue、别人开的 PR、讨论区（Discussions）里的提问和回复。第一次打开时，最近 30 天里已经在等你的会一次列在看板上，不会一下子推几十条提醒。
+"最后一句"还会再细看一层，免得误判：
+
+- 对方说"谢谢，解决了"：不用回，所以不推送，只在看板上提醒你去把它关掉；
+- 你最后一句是提问：先收起来，等对方回答；14 天还没回，再拿回来建议你关掉；
+- 你最后一句是"我晚点看看""I'll take a look"：这是你答应过的事，3 天后提醒你；
+- 你打了"等对方补充"一类的标签，或者指派给了别人：不算你的。
+
+看得到的有：issue、别人开的 PR（连同 review 和代码行上的评论）、讨论区（Discussions）里的提问和回复，还有**私下的漏洞报告**：它不出现在 issue 列表里，最容易漏，一出现就提醒你。第一次打开时，最近 30 天里已经在等你的会一次列在看板上，不会一下子推几十条提醒。
 
 **怎么打开**：先连好 GitHub，然后 小秘书 → 设置 → ① 它看哪里 → 仓库反馈，打开"盯着我仓库里的反馈，有人提了立刻提醒我"，再勾上要看的仓库。你能访问的仓库都会列出来，包括别人邀请你协作的和组织里的，最多勾 30 个。
 
@@ -70,6 +77,14 @@
 | `feedback-reply` | 你回过之后对方又说话了 —— 立刻提醒，每次对方再写都会再提醒 |
 | `feedback-waiting` | 第一次看时就已经在等你的（最近 30 天），只放看板不推送 |
 | `feedback-answered` | 最后一句是你（或你填的一起维护的人）说的，自动收起；对方再回就重新打开 |
+| `feedback-thanked` | 对方最后说"谢谢 / 解决了 / works now"（短短一句，没有"但是"和问号）—— 留在看板上建议你关掉，不推送 |
+| `feedback-asked` | 你最后一句是提问 —— 先收起，对方回答了马上提醒；14 天没回答，回到"要你处理"建议你关掉 |
+| `feedback-promised` | 你最后一句是"我晚点看 / 我来查一下 / I'll take a look" —— 先收起，3 天后回来并推送提醒 |
+| `feedback-their-turn` | 打了 `needs-info`、`waiting-for-reporter` 一类标签，你还没回复 —— 轮到对方，收起 |
+| `feedback-assigned` | 指派给了别人（不是你）—— 由他们回，收起 |
+| `feedback-security` | 私下的漏洞报告在等分诊 —— 每个仓库每 30 分钟看一次，第一次看就推送；接受或关掉后自动收起（`feedback-security-handled`）。只有仓库管理员读得到，没有权限的仓库不报错，也不再去问 |
+
+判断时先去掉引用（`>` 开头的行）、代码和链接，所以引用里别人的问句、链接里的 `?` 都不会被当成你在提问。PR 除了普通评论，还会读 review（批准、要求修改也算说了话）和代码行上的评论，三者合在一起看"最后一句"。
 
 机器人（`[bot]`、CI 评论）说的话不算。issue / PR / 讨论关了也自动收起；问答类讨论有了被采纳的回答、之后没人再问，也算处理完。
 
@@ -281,7 +296,14 @@ The secretary does not wait for notifications. It reads the repos you tick direc
 - the issue or PR was closed: it closes by itself;
 - bot comments do not count as someone waiting on you.
 
-It sees issues, PRs opened by others, and questions and replies in Discussions. The first time you turn it on, what has been waiting for the last 30 days is listed on the board at once instead of firing dozens of reminders.
+"Who spoke last" is read a little closer, so it does not mislead:
+
+- they said "thanks, that fixed it": nothing to answer, so no push, just a card suggesting you close it;
+- your last word is a question: out of sight while they answer; still silent after 14 days, it comes back suggesting you close it;
+- your last word is "I'll take a look": that is a promise, and it comes back after 3 days;
+- you labelled it "needs info" (or the like), or it is assigned to someone else: not your turn.
+
+It sees issues, PRs opened by others (with their reviews and comments on lines of code), questions and replies in Discussions, and **private vulnerability reports**: they never show up in the issue list, so they are the easiest to miss, and you are told as soon as one arrives. The first time you turn it on, what has been waiting for the last 30 days is listed on the board at once instead of firing dozens of reminders.
 
 **Turning it on**: connect GitHub first, then Secretary → Settings → 1. Where it looks → Feedback on your repos, switch on "Watch feedback on my repos and tell me right away" and tick the repos to watch. Every repo you can reach is listed, including ones you were invited to and your organisations', up to 30.
 
@@ -311,6 +333,14 @@ Dozens of notifications fold into a few *items*: all failures of one workflow on
 | `feedback-reply` | they wrote again after you answered — sent right away, again each time they write |
 | `feedback-waiting` | already waiting on the first look (last 30 days): on the board, not pushed |
 | `feedback-answered` | the last word is yours (or a co-maintainer's you listed): closed; it reopens when they answer |
+| `feedback-thanked` | they ended with "thanks / solved / works now" (short, no "but", no question mark): on the board suggesting you close it, not pushed |
+| `feedback-asked` | your last word is a question: out of sight; when they answer you are told at once; no answer in 14 days, back on your list suggesting you close it |
+| `feedback-promised` | your last word is "I'll take a look / let me check": out of sight, back and pushed after 3 days |
+| `feedback-their-turn` | labelled `needs-info`, `waiting-for-reporter` or the like, and you have not answered: their turn, closed |
+| `feedback-assigned` | assigned to someone else (not you): they answer, closed |
+| `feedback-security` | a private vulnerability report waiting for triage: read every 30 minutes per repo, pushed even on the first look, closed once accepted or closed (`feedback-security-handled`). Only repo admins can read them; a repo where you cannot is not an error and is not asked again |
+
+Quoted lines (starting with `>`), code and links are left out before reading intent, so someone else's question you quote, or a `?` in a link, is not taken for your question. A PR's reviews (an approval or a change request counts as speaking) and comments on lines of code are read with its conversation, and the last word is taken from all three.
 
 Bots (`[bot]`, CI comments) do not count as speaking. A closed issue / PR / discussion closes too, and so does a Q&A discussion whose answer was accepted when nobody has asked anything since.
 

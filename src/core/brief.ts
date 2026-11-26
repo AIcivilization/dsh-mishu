@@ -38,6 +38,13 @@ export const REASON_LABELS: Record<string, Bi> = {
   'feedback-answered': bi('你已回复', 'you replied'),
   'feedback-merged': bi('并入仓库反馈', 'merged into feedback'),
   'feedback-unwatched': bi('这个仓库不看了', 'repo no longer watched'),
+  'feedback-thanked': bi('对方说已经解决了', 'they say it is solved'),
+  'feedback-asked': bi('你问了对方，在等回答', 'you asked; waiting for their answer'),
+  'feedback-promised': bi('你说过要处理', 'you said you would look'),
+  'feedback-their-turn': bi('等对方补充', 'waiting for them'),
+  'feedback-assigned': bi('指派给了别人', 'assigned to someone else'),
+  'feedback-security': bi('私下的漏洞报告', 'private vulnerability report'),
+  'feedback-security-handled': bi('漏洞报告已处理', 'vulnerability report handled'),
   'check-failed': bi('没查成', 'check failed'),
   unclassified: bi('规则还不认识', 'not recognised'),
   manual: bi('你交代的', 'you told me'),
@@ -69,7 +76,7 @@ export function reasonLabel(reason: string | null, lang: Lang): string {
 /** GitHub matters in the order they usually deserve attention. */
 /** Source items in the order they usually deserve attention: someone waiting on you first. */
 const PRIORITY = [
-  'review-requested', 'mentioned', 'assigned', 'feedback-new', 'feedback-reply', 'mail-invite', 'mail-to-you', 'mail-bill',
+  'feedback-security', 'review-requested', 'mentioned', 'assigned', 'feedback-new', 'feedback-reply', 'feedback-promised', 'mail-invite', 'mail-to-you', 'mail-bill',
   'feedback-waiting', 'your-pr', 'commit-comment', 'ci-failing', 'fork-upstream-schedule', 'check-failed', 'unclassified',
 ]
 

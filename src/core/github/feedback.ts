@@ -15,6 +15,22 @@
  *
  * Bots do not count as speaking: a CI comment is not someone waiting on you.
  *
+ * "Who spoke last" is then read a little closer, because it misleads in a
+ * few common ways:
+ *
+ *   - they said "thanks, that fixed it"  → still open, but not pushed: the
+ *     card suggests closing it on GitHub
+ *   - your last word is a question       → out of sight for 14 days; if they
+ *     have not answered by then, it comes back suggesting you close it
+ *   - your last word is "I'll take a look" → out of sight for 3 days; then
+ *     it comes back, pushed, as something you said you would do
+ *   - you labelled it "needs info" (or the like) instead of answering, or it
+ *     is assigned to someone else → it is not your turn: closed
+ *
+ * PRs count their reviews and the comments on lines of code too, not only
+ * the conversation. Private vulnerability reports (which never show up in
+ * the issue list) are read every half hour and always pushed.
+ *
  * Only the repos you ticked on the settings page are read; nothing else, and
  * a repo created later is not read until you tick it. Unticking a repo takes
  * its open feedback off your list.
@@ -36,13 +52,17 @@
 import { applyVerdict, mapLimit } from '../fold.ts'
 import { bi, decode, MishuError, type Bi } from '../i18n.ts'
 import type { MishuStore } from '../store.ts'
-import { formatMoment } from '../time.ts'
-import type { CommentInfo, DiscussionItem, DiscussionPost, GitHubClient, GraphActor, IssueListItem } from './client.ts'
+import { dayOf, formatMoment } from '../time.ts'
+import type { AdvisoryItem, CommentInfo, DiscussionItem, DiscussionPost, GitHubClient, GraphActor, IssueListItem } from './client.ts'
 import type { Verdict } from './rules.ts'
 
 /** Reasons this source gives; the urgent ones push a reminder right away. */
-export const FEEDBACK_REASONS = ['feedback-new', 'feedback-reply', 'feedback-waiting', 'feedback-answered'] as const
-export const FEEDBACK_URGENT = ['feedback-new', 'feedback-reply'] as const
+export const FEEDBACK_REASONS = [
+  'feedback-new', 'feedback-reply', 'feedback-waiting', 'feedback-answered',
+  'feedback-thanked', 'feedback-asked', 'feedback-promised', 'feedback-their-turn', 'feedback-assigned',
+  'feedback-security', 'feedback-security-handled',
+] as const
+export const FEEDBACK_URGENT = ['feedback-new', 'feedback-reply', 'feedback-promised', 'feedback-security'] as const
 
 /** A card feedback is judging right now (not one it merged away or stopped watching). */
 export function isFeedbackReason(reason: string | null | undefined): boolean {
@@ -80,6 +100,12 @@ const LOOKBACK_MS = 30 * 86_400_000
 const REPO_LIST_TTL = 6 * 3_600_000
 /** Discussions read per look: the most recently updated ones. */
 const DISCUSSIONS_PER_LOOK = 25
+/** Private vulnerability reports change rarely: one look per repo every half hour. */
+const ADVISORY_EVERY = 30 * 60_000
+/** You asked them something: how long to wait for their answer before bringing it back. */
+const ASKED_DAYS = 14
+/** You said you would look: how long before it comes back as something you owe. */
+const PROMISED_DAYS = 3
 
 export interface FeedbackReport {
   at: number
@@ -127,11 +153,17 @@ interface FeedbackState {
   }
   cursors: Record<string, RepoCursor>
   discussions?: Record<string, DiscussionCursor>
+  /** When each repo's private vulnerability reports were last read. */
+  advisoriesAt?: Record<string, number>
+  /** Repos whose reports this token may not read (not an admin there): not asked again until the list is refreshed. */
+  advisoriesOff?: string[]
 }
 
 function readState(store: MishuStore): FeedbackState {
   const state = store.get<FeedbackState>(STATE_KEY)
-  return state === undefined ? { cursors: {}, discussions: {} } : { ...state, cursors: { ...state.cursors }, discussions: { ...state.discussions } }
+  return state === undefined
+    ? { cursors: {}, discussions: {}, advisoriesAt: {} }
+    : { ...state, cursors: { ...state.cursors }, discussions: { ...state.discussions }, advisoriesAt: { ...state.advisoriesAt } }
 }
 
 // ── settings ───────────────────────────────────────────────────────────────
@@ -237,12 +269,47 @@ export interface LastWord {
   url: string
   /** First line or two, at most 160 characters. */
   excerpt: string
+  /** What they said, for reading intent: quotes, code and links taken out. */
+  intent: string
   /** A comment; `false` when nobody has answered the opening post yet. */
   comment: boolean
 }
 
 const isBot = (user: { login: string; type: string } | null): boolean =>
   user === null || user.type === 'Bot' || user.login.endsWith('[bot]')
+
+/**
+ * The words someone meant, for reading their intent: quoted text (the other
+ * side's question), code and links (a `?` in a URL is not a question) out.
+ */
+function intentOf(text: string | null | undefined): string {
+  if (text === null || text === undefined) return ''
+  return text
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`\n]*`/g, ' ')
+    .split('\n').filter(line => !/^\s*>/.test(line)).join('\n')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 1000)
+}
+
+/** Thanks and "solved", in a short message with no question and no "but". */
+const THANKS = /(谢谢|感谢|多谢|解决了|已解决|好了|可以了|搞定|没问题了|修好了|正常了)|\b(thanks|thank you|thx|solved|resolved|works now|working now|it works|that worked|that did it|all good|fixed it|perfect)\b/i
+const NOT_THANKS = /(但|但是|不过|还是|仍然|依然|没解决|没好|不行|不能|报错|失败)|\b(but|still|however|not working|doesn'?t work|does not work|didn'?t work|did not work|no luck|error|fails?|broken)\b|[?？]/i
+/** "I'll take a look": a promise about the future, not an answer already given. */
+const PROMISE = /((晚点|稍后|回头|明天|这两天|周末|下周|有空|空了)再?(看|查|修|处理|跟进|研究|回复)|我(来|会|去)(看|查|修|处理|跟进|研究|排查)|(正在|在)(看|查|修|处理|排查)|下个版本(修|改|加|处理))|\b(i'?ll|i will|we'?ll|we will)\s+(take a look|have a look|look into|look|check|fix|investigate|get to|get back|follow up|dig into)\b|\blet me (check|look|see|try|investigate)\b|\b(working on|looking into)\s+(it|this|a fix)\b|\bon my (list|radar)\b|\bin the next (release|version)\b/i
+/** Labels that say the next move is the reporter's. */
+const THEIR_TURN = /(waiting|awaiting) (for |on )?(reporter|author|response|reply|feedback|info|user|op)|needs? (more )?info|more info needed|needs? repro|cannot reproduce|can'?t reproduce|^stale$/
+
+export const isThanks = (intent: string): boolean => intent.length <= 200 && THANKS.test(intent) && !NOT_THANKS.test(intent)
+export const isQuestion = (intent: string): boolean => /[?？]/.test(intent)
+export const isPromise = (intent: string): boolean => PROMISE.test(intent)
+
+const labelNames = (item: IssueListItem): string[] =>
+  (item.labels ?? []).map(l => (typeof l === 'string' ? l : l.name).toLowerCase().replace(/[_:/-]+/g, ' ').replace(/\s+/g, ' ').trim())
 
 /** Plain words only: no HTML, no Markdown markers, no heading or quote prefixes. */
 function excerpt(text: string | null | undefined): string {
@@ -293,10 +360,10 @@ export function lastWord(item: IssueListItem, comments: readonly CommentInfo[]):
   for (let i = comments.length - 1; i >= 0; i--) {
     const c = comments[i]!
     if (isBot(c.user)) continue
-    return { login: c.user!.login, at: Date.parse(c.created_at), url: c.html_url, excerpt: excerpt(c.body), comment: true }
+    return { login: c.user!.login, at: Date.parse(c.created_at), url: c.html_url, excerpt: excerpt(c.body), intent: intentOf(c.body), comment: true }
   }
   if (isBot(item.user)) return undefined
-  return { login: item.user!.login, at: Date.parse(item.created_at), url: item.html_url, excerpt: excerpt(item.body), comment: false }
+  return { login: item.user!.login, at: Date.parse(item.created_at), url: item.html_url, excerpt: excerpt(item.body), intent: intentOf(item.body), comment: false }
 }
 
 /**
@@ -314,6 +381,8 @@ export function judgeFeedback(options: {
   answer?: { at: number; login: string }
   /** Whether an account is you (or a teammate). */
   mine: (login: string) => boolean
+  /** Your own account, for "assigned to someone else"; unknown: that rule is skipped. */
+  me?: string
   /** False on the first look at a repo: what is waiting is listed, not pushed. */
   primed: boolean
   now: number
@@ -369,10 +438,60 @@ export function judgeFeedback(options: {
 
   if (word === undefined) return undefined
   const when = formatMoment(word.at, now)
+  const link = { label: bi(type === 'discussion' ? '打开讨论' : `打开 ${zhNoun}`, `Open the ${enNoun}`), url: item.html_url }
+
+  // Assigned, and not to you: whoever has it answers.
+  const assignees = (item.assignees ?? []).map(a => a.login)
+  if (options.me !== undefined && assignees.length > 0 && !assignees.some(a => a.toLowerCase() === options.me!.toLowerCase())) {
+    return {
+      ...base, status: 'done', reason: 'feedback-assigned', activityAt: word.at,
+      note: bi(`指派给了 ${assignees.join('、')}`, `assigned to ${assignees.join(', ')}`),
+      explain: {
+        what,
+        why: bi(`这个 ${zhNoun} 指派给了 ${assignees.join('、')}，由他们来回。指派给你、或者取消指派之后，有人再写，这件事会自己回来。`, `It is assigned to ${assignees.join(', ')}, so they answer. If it is assigned to you or unassigned, the next word brings it back by itself.`),
+        fix: null,
+        link,
+      },
+    }
+  }
 
   if (mine(word.login)) {
     // You opened it and nobody else has written yet: not feedback at all.
     if (!word.comment) return undefined
+    // You asked them something: out of sight while they answer, back if they never do.
+    if (isQuestion(word.intent)) {
+      const back = dayOf(word.at + ASKED_DAYS * 86_400_000)
+      return {
+        ...base, status: 'open', reason: 'feedback-asked', activityAt: word.at, snoozeUntil: back,
+        note: bi(`${word.login} 问了对方，${back} 前没回再提醒`, `${word.login} asked them; back on ${back} if they stay silent`),
+        explain: {
+          what,
+          why: bi(
+            `最后一句是 ${word.login}（${when}）的提问${word.excerpt === '' ? '' : `：「${word.excerpt}」`}，轮到对方回答。对方回了，会马上提醒你；到 ${back} 还没回，这件事回到"要你处理"。`,
+            `The last word is ${word.login}'s question (${when})${word.excerpt === '' ? '' : `: "${word.excerpt}"`}, so it is their turn. When they answer you are told at once; if they are still silent on ${back}, it comes back to your list.`,
+          ),
+          fix: bi(`对方 ${ASKED_DAYS} 天都没回答，多半不会再回了：可以留一句"有新情况再打开"，把它关掉。`, `No answer for ${ASKED_DAYS} days usually means none is coming: you could close it with a note to reopen if anything changes.`),
+          link,
+        },
+      }
+    }
+    // You said you would look: out of sight for a few days, then back as something you owe.
+    if (isPromise(word.intent)) {
+      const back = dayOf(word.at + PROMISED_DAYS * 86_400_000)
+      return {
+        ...base, status: 'open', reason: 'feedback-promised', activityAt: word.at, snoozeUntil: back,
+        note: bi(`${word.login} 说过要处理，${back} 提醒`, `${word.login} said they would look; reminder on ${back}`),
+        explain: {
+          what,
+          why: bi(
+            `${word.login} 在 ${when} 说${word.excerpt === '' ? '过要处理' : `：「${word.excerpt}」`}。这是答应了对方的事，所以没有收掉，${back} 会回来提醒你。`,
+            `${word.login} wrote on ${when}${word.excerpt === '' ? ' that they would look' : `: "${word.excerpt}"`}. That is a promise to them, so it is kept, and it comes back on ${back}.`,
+          ),
+          fix: bi(`看完给对方一个答复（结论、修复，或者"暂时不改"），这件事就会自己关掉。`, `Get back to them with the outcome (a fix, an answer, or "not for now") and this closes itself.`),
+          link,
+        },
+      }
+    }
     return {
       ...base, status: 'done', reason: 'feedback-answered', activityAt: word.at,
       note: bi(`${word.login} 在 ${when} 回复了`, `${word.login} replied on ${when}`),
@@ -384,6 +503,38 @@ export function judgeFeedback(options: {
         ),
         fix: null,
         link: { label: bi('看回复', 'See the reply'), url: word.url },
+      },
+    }
+  }
+
+  // You labelled it "needs info" instead of answering: the next move is theirs.
+  const their = labelNames(item).find(name => THEIR_TURN.test(name))
+  if (their !== undefined && !word.comment) {
+    return {
+      ...base, status: 'done', reason: 'feedback-their-turn', activityAt: word.at,
+      note: bi(`标了「${their}」，等对方`, `labelled "${their}", their turn`),
+      explain: {
+        what,
+        why: bi(`这个 ${zhNoun} 打了「${their}」标签：等对方补充，轮到对方。对方再写，这件事会自己回来。`, `It carries the "${their}" label: waiting for them to add something. When they write, it comes back by itself.`),
+        fix: null,
+        link,
+      },
+    }
+  }
+
+  // "Thanks, that fixed it": nothing to answer, but the issue is still open.
+  if (word.comment && isThanks(word.intent)) {
+    return {
+      ...base, status: 'open', reason: 'feedback-thanked', activityAt: word.at,
+      note: bi(`${word.login} 说已经解决了`, `${word.login} says it is solved`),
+      explain: {
+        what,
+        why: bi(
+          `${word.login} 在 ${when} 说${word.excerpt === '' ? '已经解决了' : `：「${word.excerpt}」`}。不用回复，所以没有推送提醒；只是这个 ${zhNoun} 还开着。`,
+          `${word.login} wrote on ${when}${word.excerpt === '' ? ' that it is solved' : `: "${word.excerpt}"`}. Nothing to answer, so no reminder was pushed; the ${enNoun} is just still open.`,
+        ),
+        fix: bi(`去 GitHub 上把它关掉；要是还有下文，点"忽略"就行。`, `Close it on GitHub; if there is more to it, dismiss this card.`),
+        link,
       },
     }
   }
@@ -442,6 +593,8 @@ async function resolveRepos(gh: GitHubClient, state: FeedbackState, settings: Fe
         return undefined
       }
     })
+    // Admin rights may have changed with the list: ask about vulnerability reports again.
+    state.advisoriesOff = []
     state.repoList = {
       at: now,
       repos: settings.repos,
@@ -492,7 +645,7 @@ export async function feedbackRepoChoices(gh: GitHubClient, settings: FeedbackSe
   return [...missing, ...rows.filter(r => r.checked), ...rows.filter(r => !r.checked)]
 }
 
-const FEEDBACK_KEY = /^gh:(?:issue|pr|discussion):(.+)#\d+$/
+const FEEDBACK_KEY = /^gh:(?:issue|pr|discussion|advisory):(.+)#[\w-]+$/
 
 /** Open feedback from repos you unticked leaves your list. */
 function closeUnwatched(store: MishuStore, repos: readonly string[], now: number): number {
@@ -528,6 +681,21 @@ function foldThreadCard(store: MishuStore, repo: string, title: string, now: num
 }
 
 /**
+ * Everything said on an issue or PR, oldest first. A PR is also spoken on in
+ * its reviews and on lines of its code, which GitHub keeps in lists of their
+ * own; if those cannot be read, the conversation alone still counts.
+ */
+async function threadOf(gh: GitHubClient, repo: string, item: IssueListItem): Promise<CommentInfo[]> {
+  const comments = await gh.latestComments(repo, item.number, item.comments)
+  if (!isPull(item)) return comments
+  const [reviews, onCode] = await Promise.all([
+    gh.pullReviews(repo, item.number).catch(() => [] as CommentInfo[]),
+    gh.pullReviewComments(repo, item.number).catch(() => [] as CommentInfo[]),
+  ])
+  return [...comments, ...reviews, ...onCode].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+}
+
+/**
  * One look at every repo: what changed since last time, who spoke last, and
  * the cards that follow. A repo that cannot be read is reported and skipped;
  * the others still go ahead.
@@ -556,6 +724,7 @@ export async function syncFeedback(options: {
     // Nothing ticked: nothing to read, and nothing to ask GitHub.
     state.cursors = {}
     state.discussions = {}
+    state.advisoriesAt = {}
     delete state.repoList
     return finish()
   }
@@ -581,6 +750,7 @@ export async function syncFeedback(options: {
   const issuesOff = new Set(state.repoList?.issuesOff ?? [])
 
   for (const repo of who.repos) {
+    await lookAtAdvisories({ store, gh, repo, state, now, report })
     if (settings.discussions && !(state.repoList?.discussionsOff ?? []).includes(repo)) {
       await lookAtDiscussions({ store, gh, repo, state, cursors: discussionCursors, mine, now, report })
     }
@@ -593,8 +763,8 @@ export async function syncFeedback(options: {
       const fresh = items.filter(item => cursor.seen[String(item.number)] !== item.updated_at && (settings.pulls || !isPull(item)))
       report.checked += fresh.length
       const verdicts = await mapLimit(fresh, 4, async (item) => {
-        const comments = item.state === 'open' ? await gh.latestComments(repo, item.number, item.comments) : []
-        return judgeFeedback({ repo, item, word: lastWord(item, comments), mine, primed: cursor.primed, now })
+        const comments = item.state === 'open' ? await threadOf(gh, repo, item) : []
+        return judgeFeedback({ repo, item, word: lastWord(item, comments), mine, me: who.login, primed: cursor.primed, now })
       })
 
       store.transaction(() => {
@@ -680,6 +850,96 @@ async function lookAtDiscussions(options: {
   })
   // Only what is still in the newest few is worth remembering; anything that comes back has a newer updatedAt anyway.
   cursors[repo] = { primed: true, seen: Object.fromEntries(answer.items.map(d => [String(d.number), d.updatedAt])) }
+}
+
+const SEVERITY: Record<string, Bi> = {
+  critical: bi('严重', 'critical'), high: bi('高', 'high'), medium: bi('中', 'medium'), low: bi('低', 'low'),
+}
+
+/**
+ * A private vulnerability report waiting for triage: always on your list and
+ * always pushed, first look or not, because nothing else will tell you. The
+ * card names it, its severity and who reported it; the report itself stays
+ * on GitHub.
+ */
+export function judgeAdvisory(repo: string, advisory: AdvisoryItem, now: number): Verdict & { activityAt: number } {
+  const reporter = advisory.author?.login
+  const severity = advisory.severity === null || advisory.severity === undefined ? undefined : SEVERITY[advisory.severity] ?? bi(advisory.severity, advisory.severity)
+  const at = Date.parse(advisory.created_at)
+  const when = formatMoment(at, now)
+  return {
+    matterKey: `gh:advisory:${repo}#${advisory.ghsa_id}`,
+    kind: 'advisory',
+    title: `${repo} ${advisory.summary}`,
+    url: advisory.html_url,
+    status: 'open',
+    reason: 'feedback-security',
+    activityAt: Date.parse(advisory.updated_at),
+    note: bi(`私下的漏洞报告${severity === undefined ? '' : `（${severity.zh}）`}`, `private vulnerability report${severity === undefined ? '' : ` (${severity.en})`}`),
+    explain: {
+      what: bi(
+        `${repo} 收到一份私下的漏洞报告「${advisory.summary}」${reporter === undefined ? '' : `，${reporter} 在 ${when} 报的`}${severity === undefined ? '' : `，严重程度：${severity.zh}`}。`,
+        `${repo} received a private vulnerability report, "${advisory.summary}"${reporter === undefined ? '' : `, from ${reporter} on ${when}`}${severity === undefined ? '' : `, severity ${severity.en}`}.`,
+      ),
+      why: bi(
+        '私下报告只有仓库管理员看得到，不出现在 issue 列表里，也不一定有通知，最容易漏掉。它在等你分诊。',
+        'Only the repo\'s admins can see a private report: it is not in the issue list and may not send a notification, so it is the easiest thing to miss. It is waiting for your triage.',
+      ),
+      fix: bi(
+        '打开报告，确认是不是真的问题：是就接受（变成草稿安全公告，可以私下修好再公开），不是就说明原因后关掉。接受或关掉之后，这件事会自己收起。',
+        'Open the report and check it: accept it if it is real (it becomes a draft advisory you can fix privately before publishing), or close it with a reason. Either way this card closes by itself.',
+      ),
+      link: { label: bi('打开报告', 'Open the report'), url: advisory.html_url },
+    },
+  }
+}
+
+/**
+ * One repo's private vulnerability reports, at most every half hour. A repo
+ * whose reports this token may not read is left out until the repo list is
+ * refreshed; a report that left triage (accepted or closed) closes its card.
+ */
+async function lookAtAdvisories(options: {
+  store: MishuStore
+  gh: GitHubClient
+  repo: string
+  state: FeedbackState
+  now: number
+  report: FeedbackReport
+}): Promise<void> {
+  const { store, gh, repo, state, now, report } = options
+  if ((state.advisoriesOff ?? []).includes(repo)) return
+  const lookedAt = state.advisoriesAt ?? (state.advisoriesAt = {})
+  if (lookedAt[repo] !== undefined && now - lookedAt[repo]! < ADVISORY_EVERY) return
+  let items: AdvisoryItem[] | undefined
+  try {
+    items = await gh.triageAdvisories(repo)
+  } catch (error) {
+    report.errors.push({ repo: `${repo} (security)`, error: describe(error) })
+    return
+  }
+  lookedAt[repo] = now
+  if (items === undefined) {
+    state.advisoriesOff = [...state.advisoriesOff ?? [], repo]
+    return
+  }
+  store.transaction(() => {
+    const counts = { opened: 0, closed: 0 }
+    const waiting = new Set<string>()
+    for (const advisory of items) {
+      const verdict = judgeAdvisory(repo, advisory, now)
+      waiting.add(verdict.matterKey)
+      applyVerdict(store, 'github', verdict, now, counts)
+    }
+    const prefix = `gh:advisory:${repo}#`
+    for (const m of store.mattersOfSource('github')) {
+      if (m.status !== 'open' || !m.key.startsWith(prefix) || waiting.has(m.key)) continue
+      store.updateMatter(m.id, { status: 'done', reason: 'feedback-security-handled', closedBy: 'source', closedAt: now }, now)
+      counts.closed++
+    }
+    report.opened += counts.opened
+    report.closed += counts.closed
+  })
 }
 
 /** One line for the settings page. */

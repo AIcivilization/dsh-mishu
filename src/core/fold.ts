@@ -41,6 +41,10 @@ export function applyVerdict(store: MishuStore, source: string, verdict: Verdict
       closedBy: verdict.status === 'done' ? 'rule' : null,
       activityAt: verdict.activityAt,
     }, now)
+    if (verdict.snoozeUntil !== undefined && verdict.status === 'open') {
+      store.updateMatter(matter.id, { snoozeUntil: verdict.snoozeUntil }, now)
+      matter.snoozeUntil = verdict.snoozeUntil
+    }
     if (verdict.status === 'done') {
       store.bumpRule(verdict.reason, 'fired')
       counts.closed++
@@ -57,8 +61,9 @@ export function applyVerdict(store: MishuStore, source: string, verdict: Verdict
 
   if (verdict.status === 'open') {
     if (existing.status !== 'open') counts.opened++
-    // Newer activity than your last decision: back on the list, snooze or not.
-    return store.updateMatter(existing.id, { ...facts, status: 'open', reason: verdict.reason, closedBy: null, closedAt: null, overrideAt: null, snoozeUntil: null }, now)
+    // Newer activity than your last decision: back on the list, snooze or not
+    // (unless the rule itself puts it off, as "you said you would look" does).
+    return store.updateMatter(existing.id, { ...facts, status: 'open', reason: verdict.reason, closedBy: null, closedAt: null, overrideAt: null, snoozeUntil: verdict.snoozeUntil ?? null }, now)
   }
   if (existing.status === 'open') {
     store.bumpRule(verdict.reason, 'fired')
