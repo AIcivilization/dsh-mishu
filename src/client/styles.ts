@@ -102,6 +102,7 @@ export const STYLES = `
 .mishu-code{font:600 26px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:3px;user-select:all;padding:4px 10px;border-radius:8px;background:${LAYER2}}
 .mishu-add>.mishu-hint{margin-bottom:8px}
 .mishu-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%}
+.mishu-title>.mishu-dsh-wrap{margin-left:8px}
 /* "Restart DSH" and "update DSH plugins" in one outline: both act on the Host itself. */
 .mishu-dsh-wrap{display:inline-flex;flex-direction:column;align-items:flex-start;gap:4px}
 .mishu-dsh-row{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -228,5 +229,5 @@ export const STYLES = `
 .mishu-mail-attachment{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;background:${LAYER2};border-radius:6px;padding:4px 8px;margin-bottom:4px;word-break:break-all}
 .mishu-mail-text{white-space:pre-wrap;word-break:break-word;font:inherit;font-size:13px;line-height:1.6;margin:10px 0 0;padding-top:10px;border-top:1px solid ${LINE};max-height:52vh;overflow:auto}
 @media (max-width:820px){.mishu-title{gap:8px}.mishu-brand{margin-right:4px}.mishu-brand span{display:none}.mishu-main-nav{margin-left:0}.mishu-workspace-intro{flex-direction:column;gap:8px}.mishu-workspace-tools{width:100%;justify-content:space-between}.mishu-board-toolbar{gap:8px}.mishu-source-filter{margin-left:auto}.mishu-grid5{grid-template-columns:repeat(2,minmax(0,1fr))}.mishu-mail-body{grid-template-columns:1fr}.mishu-mail-folders{flex-direction:row;flex-wrap:wrap;align-items:center}}
-@media (max-width:520px){.mishu-page{padding:14px 12px 24px}.mishu-main-nav{order:3;width:100%;margin-left:0}.mishu-tabs{flex:1}.mishu-tabs button{flex:1}.mishu-settings-nav{margin-left:auto}.mishu-board-toolbar{align-items:stretch}.mishu-status-tabs{width:100%;justify-content:stretch}.mishu-status-tabs button{flex:1;justify-content:center;padding-inline:5px}.mishu-source-filter{margin-left:0}.mishu-source-filter select{max-width:none}.mishu-board-toolbar .mishu-add-toggle{margin-left:auto}.mishu-welcome{padding:22px 16px}.mishu-welcome .mishu-actions{flex-direction:column}.mishu-welcome .mishu-actions button{width:100%}}
+@media (max-width:520px){.mishu-page{padding:14px 12px 24px}.mishu-main-nav{order:3;width:100%;margin-left:0}.mishu-tabs{flex:1}.mishu-tabs button{flex:1}.mishu-settings-nav{margin-left:auto}.mishu-title>.mishu-dsh-wrap{order:4;margin-left:0}.mishu-board-toolbar{align-items:stretch}.mishu-status-tabs{width:100%;justify-content:stretch}.mishu-status-tabs button{flex:1;justify-content:center;padding-inline:5px}.mishu-source-filter{margin-left:0}.mishu-source-filter select{max-width:none}.mishu-board-toolbar .mishu-add-toggle{margin-left:auto}.mishu-welcome{padding:22px 16px}.mishu-welcome .mishu-actions{flex-direction:column}.mishu-welcome .mishu-actions button{width:100%}}
 `

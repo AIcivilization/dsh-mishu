@@ -182,9 +182,10 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
               <SettingsIcon />{t.tabSettings}
             </button>
           </nav>
+          <DshActions lang={lang} locale={locale} showUpdate={board?.toolbar.updateButton ?? true} />
         </div>
       </div>
-      {tab === 'settings' ? <MishuSettings lang={lang} locale={locale} openChat={openChat} onSaved={() => { void load() }} maintenance={<DshActions lang={lang} locale={locale} showUpdate={board.toolbar.updateButton} />} /> : null}
+      {tab === 'settings' ? <MishuSettings lang={lang} locale={locale} openChat={openChat} onSaved={() => { void load() }} /> : null}
       {tab === 'mail' ? <MishuMail lang={lang} locale={locale} /> : null}
       {tab === 'notes' ? <MishuNotes lang={lang} locale={locale} openChat={openChat} /> : null}
       {tab === 'settings' || tab === 'mail' || tab === 'notes' ? null : <>
@@ -469,8 +470,8 @@ function SettingsIcon() {
 type ActionStatus = { ok: boolean; text: string } | undefined
 
 /**
- * Host maintenance stays with the rest of the advanced settings, away from
- * the daily work queue. The outcome appears immediately below the controls.
+ * Host maintenance stays in the app header so the two system actions remain
+ * easy to find from every page. The outcome appears immediately below them.
  */
 function DshActions({ lang, locale, showUpdate }: { lang: UiLang; locale: () => string; showUpdate: boolean }) {
   const t = TEXT[lang]

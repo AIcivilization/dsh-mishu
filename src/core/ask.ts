@@ -17,7 +17,7 @@ import { presetById, type MailAccount } from './mail/account.ts'
 import { mailReportKey, type MailSyncReport } from './mail/sync.ts'
 import { isActive } from './matters.ts'
 import { CATEGORY_LABELS, describeRepeat, occurrence, remindDay } from './recur.ts'
-import type { MishuStore } from './store.ts'
+import type { Matter, MishuStore } from './store.ts'
 import { dayOf, formatMoment } from './time.ts'
 import { watchById, watchReportKey } from './watch/source.ts'
 import type { WatchReport } from './watch/source.ts'
@@ -48,6 +48,23 @@ function toolsHint(lang: Lang, id?: number): string {
 
 function lines(label: string, value: string | null | undefined): string {
   return value === null || value === undefined || value === '' ? '' : `\n${label}${value}`
+}
+
+function sourceContext(matter: Matter, lang: Lang): string {
+  if (matter.source === 'github') {
+    let repo: string | undefined
+    if (matter.url !== null) {
+      try {
+        const parts = new URL(matter.url).pathname.split('/').filter(Boolean)
+        if (parts.length >= 2) repo = `${parts[0]}/${parts[1]}`
+      } catch { /* Keep the source label if an old record has a malformed URL. */ }
+    }
+    return repo === undefined ? 'GitHub' : `GitHub ${repo}`
+  }
+  if (matter.source === 'mail') return lang === 'zh' ? '邮件' : 'Mail'
+  if (matter.source === 'watch') return lang === 'zh' ? '关注页' : 'Watched page'
+  const category = CATEGORY_LABELS[matter.kind as Category]?.[lang]
+  return lang === 'zh' ? `待办${category === undefined ? '' : `·${category}`}` : `To-do${category === undefined ? '' : ` · ${category}`}`
 }
 
 function matterBlock(detail: MatterDetail, lang: Lang, url: string | null): string {
@@ -119,13 +136,24 @@ export function buildAsk(store: MishuStore, request: AskRequest, options: AskOpt
         return zh ? '小秘书看板上现在没有要我处理的事。帮我想想，有没有什么到期的、该续费的、该回复的事情我可能漏交代了？' : 'My secretary board has nothing for me to handle right now. Help me think: is there anything due, up for renewal or waiting for a reply that I may have forgotten to tell it about?'
       }
       let text = zh
-        ? `这是小秘书看板上现在要我处理的 ${open.length} 件事。帮我排个先后，说说每件大概要多久、哪些可以合并一起做：\n`
-        : `These are the ${open.length} items my secretary says need me now. Help me order them, estimate how long each takes, and spot any I can do together:\n`
+        ? `请先逐条用中文说清下面每件待处理事项：它来自哪个仓库或来源、标题具体指什么、为什么现在要我处理、最近动态以及建议的下一步。不要只把它们概括成“有 GitHub 问题”；资料不够时用 mishu_detail 或 mishu_list 核对，并明确说出不确定之处。最后再按紧急程度排序、估计处理时间，并指出可以一起处理的事项。清单共 ${open.length} 件：`
+        : `Explain every item below in plain language: its repository or source, what the title refers to, why it needs attention now, recent activity, and a concrete next step. Do not reduce the list to a generic count of GitHub issues. If the supplied context is insufficient, check mishu_detail or mishu_list and state what remains uncertain. Then rank the items by urgency, estimate effort, and group work that can be done together. There are ${open.length} items:`
       for (const m of open) {
         const detail = buildDetail(store, m.id, { now, lang, markRead: options.markRead })
-        const why = detail?.explain?.why ?? ''
-        const due = m.dueDay === null ? '' : (zh ? `（${m.dueDay} 到期）` : ` (due ${m.dueDay})`)
-        text += `\n- #${m.id} ${decode(m.title, lang)}${due}${why === '' ? '' : (zh ? `：${why}` : `: ${why}`)}`
+        const explain = detail?.explain
+        const due = m.dueDay === null ? '' : (zh ? `；${m.dueDay} 到期` : `; due ${m.dueDay}`)
+        const link = explain?.link?.url ?? m.url
+        text += `\n\n- #${m.id} [${sourceContext(m, lang)} · ${detail?.reason ?? ''}] ${decode(m.title, lang)}${due}`
+        text += lines(zh ? '  是什么：' : '  What: ', explain?.what)
+        text += lines(zh ? '  为什么待处理：' : '  Why it needs attention: ', explain?.why)
+        text += lines(zh ? '  建议：' : '  Suggested next step: ', explain?.fix)
+        text += lines(zh ? '  链接：' : '  Link: ', link)
+        if (m.source === 'github' && detail !== undefined && detail.messages.length > 0) {
+          const recent = detail.messages.slice(0, 2).map(message =>
+            `${message.at} ${message.title}${message.why === null ? '' : ` — ${message.why}`}`,
+          ).join(zh ? '；' : '; ')
+          text += lines(zh ? '  最近关联动态：' : '  Recent related activity: ', recent)
+        }
       }
       return text + toolsHint(lang)
     }

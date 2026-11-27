@@ -56,7 +56,7 @@ export interface BoardData {
     watch: Array<{ id: number; label: string; state: 'never' | 'ok' | 'error'; text: string }>
   }
   markRead: MarkReadMode
-  /** Whether Settings offers the DSH plugin update action. */
+  /** Whether the header shows the DSH plugin update action. */
   toolbar: { updateButton: boolean }
   columns: { handle: BoardCard[]; remember: BoardCard[]; done: { total: number; groups: DoneGroup[] } }
 }
@@ -71,11 +71,41 @@ export interface BoardOptions {
   mailAccounts?: Array<{ id: number; label: string }>
   /** Things you watch yourself, for their status line. */
   watches?: Array<{ id: number; label: string }>
-  /** Whether Settings shows "update DSH plugins"; on unless turned off. */
+  /** Whether the header shows "update DSH plugins"; on unless turned off. */
   updateButton?: boolean
 }
 
 const zhOr = (lang: Lang, zh: string, en: string) => (lang === 'zh' ? zh : en)
+
+function githubRepo(url: string | null): string | undefined {
+  if (url === null) return undefined
+  try {
+    const parts = new URL(url).pathname.split('/').filter(Boolean)
+    return parts.length >= 2 ? `${parts[0]}/${parts[1]}` : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function shortTitle(title: string, max = 34): string {
+  const chars = Array.from(title)
+  return chars.length > max ? `${chars.slice(0, max).join('')}…` : title
+}
+
+/** A short, concrete name for the summary: source/repository, reason, and title. */
+function summaryItem(m: Matter, lang: Lang): string {
+  const title = shortTitle(decode(m.title, lang))
+  if (m.source === 'manual') return zhOr(lang, `待办「${title}」`, `To-do “${title}”`)
+
+  const reason = reasonLabel(m.reason, lang)
+  if (m.source === 'github') {
+    const repo = githubRepo(m.url)
+    const source = repo === undefined ? 'GitHub' : `GitHub ${repo}`
+    return zhOr(lang, `${source}·${reason}「${title}」`, `${source} · ${reason}: “${title}”`)
+  }
+  const source = m.source === 'mail' ? zhOr(lang, '邮件', 'Mail') : zhOr(lang, '关注页', 'Watch')
+  return zhOr(lang, `${source}·${reason}「${title}」`, `${source} · ${reason}: “${title}”`)
+}
 
 function dueText(due: string, today: string, lang: Lang): string {
   const overdue = -daysBetween(today, due)
@@ -197,9 +227,15 @@ export function buildBoard(store: MishuStore, options: BoardOptions): BoardData 
   if (handle.length === 0) parts.push(zhOr(lang, '现在没有要你处理的事。', 'Nothing needs you right now.'))
   else {
     const first = decode(handle[0]!.title, lang)
-    parts.push(overdue > 0
-      ? zhOr(lang, `有 ${handle.length} 件要你处理，其中 ${overdue} 件已经过期，先看「${first}」。`, `${handle.length} to handle, ${overdue} overdue; start with "${first}".`)
-      : zhOr(lang, `有 ${handle.length} 件要你处理，先看「${first}」。`, `${handle.length} to handle; start with "${first}".`))
+    const sample = handle.slice(0, 3).map(m => summaryItem(m, lang)).join(lang === 'zh' ? '；' : '; ')
+    const more = handle.length > 3
+      ? zhOr(lang, `；还有 ${handle.length - 3} 件`, `; and ${handle.length - 3} more`)
+      : ''
+    parts.push(zhOr(
+      lang,
+      `有 ${handle.length} 件待处理${overdue > 0 ? `，其中 ${overdue} 件已过期` : ''}：${sample}${more}。先看「${first}」。`,
+      `${handle.length} to handle${overdue > 0 ? `, ${overdue} overdue` : ''}: ${sample}${more}. Start with “${first}”.`,
+    ))
   }
   if (closedToday > 0) parts.push(zhOr(lang, `今天替你关掉了 ${closedToday} 件，理由都在右栏。`, `Closed ${closedToday} for you today; the reasons are on the right.`))
   if (github.state === 'error') parts.push(zhOr(lang, 'GitHub 这次没同步成。', 'The last GitHub sync failed.'))

@@ -22,7 +22,7 @@ const zh = {
   // 捕获区
   capturePlaceholder: '想到什么就记下来…',
   captureSave: '记下来',
-  captureHint: 'Ctrl / ⌘ + Enter 也能记下。',
+  captureHint: '随手记，不进入待处理；Ctrl / ⌘ + Enter 保存。',
   captureOrganize: '记住后让 AI 整理',
   captureOrganizeOff: '设置里关着「让 AI 整理便签」：打开后这个勾选框才生效，现在便签原文不会离开这台电脑',
   captureEmpty: '先写点什么再记。',
@@ -124,7 +124,7 @@ const en: typeof zh = {
 
   capturePlaceholder: 'Write down whatever comes to mind…',
   captureSave: 'Save',
-  captureHint: 'Ctrl / ⌘ + Enter saves too.',
+  captureHint: 'A quick note stays out of the work queue; Ctrl / ⌘ + Enter saves.',
   captureOrganize: 'Let AI tidy it after saving',
   captureOrganizeOff: 'Off in Settings ("let AI organise notes"): turn it on for this to take effect. Right now no note text leaves this computer',
   captureEmpty: 'Write something first.',
