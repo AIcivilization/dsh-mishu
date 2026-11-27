@@ -11,8 +11,8 @@ import { createContext, useContext, useState, type ReactNode } from 'react'
 
 const FoldCtx = createContext<{ open: string | undefined; toggle: (key: string) => void }>({ open: undefined, toggle: () => {} })
 
-export function FoldGroup({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState<string | undefined>()
+export function FoldGroup({ children, initialOpen }: { children: ReactNode; initialOpen?: string }) {
+  const [open, setOpen] = useState<string | undefined>(initialOpen)
   return <FoldCtx.Provider value={{ open, toggle: key => setOpen(current => (current === key ? undefined : key)) }}>{children}</FoldCtx.Provider>
 }
 

@@ -8,7 +8,7 @@
  * page only shows what the host answers with.
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AskAI, type OpenChat } from './AskAI.tsx'
 import { settingsApi, type AccountDraft, type AccountView, type DeviceView, type FeedbackRepoChoice, type FeedbackSettingsView, type SettingsView, type WatchDraft, type WatchTest, type WatchView } from './api.ts'
 import { Fold, FoldGroup } from './Fold.tsx'
@@ -19,10 +19,11 @@ import { TEXT, type UiLang } from './text.ts'
 
 const CATEGORIES = ['document', 'bill', 'birthday', 'renewal', 'other'] as const
 
-export function MishuSettings({ lang, locale, openChat, onSaved }: {
+export function MishuSettings({ lang, locale, openChat, onSaved, maintenance }: {
   lang: UiLang; locale: () => string; openChat: OpenChat
   /** Called after a save, so the board behind the page picks up the change at once. */
   onSaved?: () => void
+  maintenance?: ReactNode
 }) {
   const t = TEXT[lang]
   const [view, setView] = useState<SettingsView | undefined>()
@@ -83,7 +84,7 @@ export function MishuSettings({ lang, locale, openChat, onSaved }: {
   )
 
   return (
-    <FoldGroup>
+    <FoldGroup initialOpen="sources">
     <div className="mishu-settings">
       {error === undefined ? null : <div className="mishu-error">{t.failed}{error}</div>}
       {note === undefined ? null : <div className="mishu-ok">{note}</div>}
@@ -201,6 +202,8 @@ export function MishuSettings({ lang, locale, openChat, onSaved }: {
           {t.sToolbarUpdate}
         </label>
         <p className="mishu-hint">{t.sToolbarHint}</p>
+        <h3>{t.dshGroup}</h3>
+        {maintenance}
       </Fold>
     </div>
     </FoldGroup>

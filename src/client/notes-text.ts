@@ -33,20 +33,10 @@ const zh = {
   dismiss: '知道了',
   dueSeen: (day: string, label: string) => (label === '' || label === day ? `认出了日期：${day}` : `认出了日期：${day}（${label}）`),
 
-  // 墙：中间的写字区、底下那条胶囊、贴出去的卡
+  // 输入区与完整便签卡片
   /** 连续记录几天。今天还没记时从昨天算起，所以不会一进页面就掉到 0。 */
   streakDays: (days: number) => `连着记了 ${days} 天`,
-  pinned: '贴在墙上',
   close: '收起',
-  unpin: '贴回中间',
-  unpinAll: '全部贴回中间',
-  resetView: '复位视角',
-  zoomIn: '放大',
-  zoomOut: '缩小',
-  /** 大卡右下角那个拉手读屏时念的话。 */
-  resizeCard: '拖动改变大小',
-  /** 索引条底下那行提示：这里是索引，墙上是贴出去的大卡。 */
-  indexHint: '这里是索引：把一张往下拖，就贴到墙上。',
 
   // 三档与搜索
   tabs: { live: '便签', archived: '归档', deleted: '废纸篓' },
@@ -67,7 +57,6 @@ const zh = {
 
   // 卡片
   noTitle: '（无标题）',
-  pickOne: '点一条便签看详情。',
   userPicked: '·你',
   userPickedTitle: '你手选的类别，AI 不会再改',
   aiBadge: '+AI',
@@ -146,15 +135,7 @@ const en: typeof zh = {
   dueSeen: (day: string, label: string) => (label === '' || label === day ? `Spotted a date: ${day}` : `Spotted a date: ${day} (${label})`),
 
   streakDays: (days: number) => `${days}-day streak`,
-  pinned: 'on the wall',
   close: 'Close',
-  unpin: 'Back to the middle',
-  unpinAll: 'All back to the middle',
-  resetView: 'Recentre',
-  zoomIn: 'Zoom in',
-  zoomOut: 'Zoom out',
-  resizeCard: 'Drag to resize',
-  indexHint: 'This row is the index — drag a card down to stick it on the wall.',
 
   tabs: { live: 'Notes', archived: 'Archived', deleted: 'Trash' },
   searchPlaceholder: 'Search notes…',
@@ -171,7 +152,6 @@ const en: typeof zh = {
   emptyTrash: 'The trash is empty. Deleted notes wait here and can come back.',
 
   noTitle: '(no title)',
-  pickOne: 'Pick a note to see it in full.',
   userPicked: ' · you',
   userPickedTitle: 'You picked this category by hand; AI will not change it',
   aiBadge: '+AI',

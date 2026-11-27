@@ -1,5 +1,5 @@
 /**
- * The board: a summary on top and three columns.
+ * The workbench data: a summary and three status buckets.
  *
  *   要你处理 / To handle     what needs you today
  *   我记着   / I'm keeping   snoozed items and things not due for a reminder yet
@@ -56,7 +56,7 @@ export interface BoardData {
     watch: Array<{ id: number; label: string; state: 'never' | 'ok' | 'error'; text: string }>
   }
   markRead: MarkReadMode
-  /** What the page's top bar offers beside "restart DSH". */
+  /** Whether Settings offers the DSH plugin update action. */
   toolbar: { updateButton: boolean }
   columns: { handle: BoardCard[]; remember: BoardCard[]; done: { total: number; groups: DoneGroup[] } }
 }
@@ -71,7 +71,7 @@ export interface BoardOptions {
   mailAccounts?: Array<{ id: number; label: string }>
   /** Things you watch yourself, for their status line. */
   watches?: Array<{ id: number; label: string }>
-  /** Whether the top bar shows "update DSH plugins"; on unless turned off. */
+  /** Whether Settings shows "update DSH plugins"; on unless turned off. */
   updateButton?: boolean
 }
 

@@ -131,7 +131,7 @@ export interface SettingsView {
     leadDays: Record<string, number>
     /** The note tab: whether note text may go to the model. Off unless turned on. */
     notes: { organise: boolean }
-    /** The top bar: whether "update DSH plugins" sits beside "restart DSH". */
+    /** Whether the Settings page shows "update DSH plugins". */
     toolbar: { updateButton: boolean }
   }
   github: {

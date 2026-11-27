@@ -1,14 +1,15 @@
 /**
- * The board page: a summary on top, three resizable columns below.
+ * The secretary workspace: a focused queue, with one status and one source
+ * filter at a time. The host owns the matter rules; this page only lays them
+ * out and sends explicit actions back to the host.
  *
  * Content (titles, explanations, the summary sentence) comes from the host
  * already in one language; this component only lays it out. Every change
  * goes through the host and the page shows the board the host answers with,
- * never a local guess. Cards can be dragged: onto "done for you" = done,
- * onto "keeping" = remind me tomorrow, onto "to handle" = handle it now.
+ * never a local guess.
  */
 
-import { useCallback, useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { mishuApi, pluginUpdateApi, restartApi, type BoardCard, type BoardData, type CardAction, type MatterDetail, type NewItem, type PluginUpdateReport } from './api.ts'
 import { AskAI, type OpenChat } from './AskAI.tsx'
 import { cardText } from './cardText.ts'
@@ -23,47 +24,15 @@ type Source = 'all' | BoardCard['source']
 
 const SOURCE_KEY = 'dsh-mishu.source'
 
+const REFRESH_MS = 60_000
 function loadSource(): Source {
   try {
     const value = localStorage.getItem(SOURCE_KEY)
-    if (value === 'github' || value === 'mail' || value === 'manual') return value
+    if (value === 'github' || value === 'mail' || value === 'manual' || value === 'watch') return value
   } catch {
     // storage blocked: show everything
   }
   return 'all'
-}
-
-const REFRESH_MS = 60_000
-const WIDTHS_KEY = 'dsh-mishu.columns'
-const EQUAL: [number, number, number] = [1, 1, 1]
-const MIN_COLUMN_PX = 220
-
-/** What dropping a card from one column onto another means. */
-function dropAction(card: BoardCard, from: Column, to: Column): CardAction | undefined {
-  if (card.target !== 'matter' || from === to) return undefined
-  if (to === 'done') return 'done'
-  if (to === 'remember' && from === 'handle') return 'snooze'
-  if (to === 'handle' && from === 'remember') return 'unsnooze'
-  return undefined
-}
-
-/** Column widths are a per-viewer convenience: remembered in this browser if it allows, equal otherwise. */
-function loadWidths(): [number, number, number] {
-  try {
-    const value = JSON.parse(localStorage.getItem(WIDTHS_KEY) ?? 'null') as unknown
-    if (Array.isArray(value) && value.length === 3 && value.every(v => typeof v === 'number' && v > 0)) return value as [number, number, number]
-  } catch {
-    // storage blocked or unreadable: equal widths
-  }
-  return EQUAL
-}
-
-function saveWidths(widths: [number, number, number]): void {
-  try {
-    localStorage.setItem(WIDTHS_KEY, JSON.stringify(widths))
-  } catch {
-    // storage blocked: widths last for this visit only
-  }
 }
 
 export function MishuBoard({ locale, openChat }: { locale: () => string; openChat: OpenChat }) {
@@ -71,17 +40,15 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
   const [error, setError] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
   const [syncing, setSyncing] = useState(false)
-  const [dropOn, setDropOn] = useState<Column | undefined>()
-  const [widths, setWidths] = useState<[number, number, number]>(loadWidths)
   const [tab, setTab] = useState<'board' | 'notes' | 'mail' | 'settings'>('board')
+  const [status, setStatus] = useState<Column>('handle')
   const [openCard, setOpenCard] = useState<string | undefined>()
+  const [adding, setAdding] = useState(false)
   const [source, setSourceState] = useState<Source>(loadSource)
   const setSource = (next: Source) => {
     setSourceState(next)
     try { localStorage.setItem(SOURCE_KEY, next) } catch { /* this visit only */ }
   }
-  const dragged = useRef<{ card: BoardCard; from: Column } | undefined>(undefined)
-  const columnsRef = useRef<HTMLDivElement | null>(null)
   const lang: UiLang = board?.lang ?? uiLang(locale())
   const t = TEXT[lang]
 
@@ -123,63 +90,6 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
     setSyncing(false)
   }
 
-  /** Drag the divider after column `index` (0 or 1): the two neighbours trade width, the third keeps its own. */
-  const startResize = (index: 0 | 1) => (event: ReactPointerEvent<HTMLDivElement>) => {
-    const container = columnsRef.current
-    if (container === null) return
-    event.preventDefault()
-    const handle = event.currentTarget
-    handle.setPointerCapture(event.pointerId)
-    const startX = event.clientX
-    const start = widths
-    const total = start[0] + start[1] + start[2]
-    const usable = container.getBoundingClientRect().width - 2 * 10
-    const minFr = (MIN_COLUMN_PX / usable) * total
-    let latest = start
-    const move = (e: PointerEvent) => {
-      const delta = ((e.clientX - startX) / usable) * total
-      const pair = start[index] + start[index + 1]!
-      const left = Math.min(pair - minFr, Math.max(minFr, start[index] + delta))
-      const next = [...start] as [number, number, number]
-      next[index] = left
-      next[index + 1] = pair - left
-      latest = next
-      setWidths(next)
-    }
-    const up = () => {
-      handle.removeEventListener('pointermove', move)
-      handle.removeEventListener('pointerup', up)
-      handle.removeEventListener('pointercancel', up)
-      saveWidths(latest)
-    }
-    handle.addEventListener('pointermove', move)
-    handle.addEventListener('pointerup', up)
-    handle.addEventListener('pointercancel', up)
-  }
-
-  const resetWidths = () => {
-    setWidths(EQUAL)
-    saveWidths(EQUAL)
-  }
-
-  const dropProps = (column: Column) => ({
-    onDragOver: (event: DragEvent) => {
-      const drag = dragged.current
-      if (drag === undefined || dropAction(drag.card, drag.from, column) === undefined) return
-      event.preventDefault()
-      setDropOn(column)
-    },
-    onDragLeave: () => setDropOn(current => (current === column ? undefined : current)),
-    onDrop: (event: DragEvent) => {
-      event.preventDefault()
-      setDropOn(undefined)
-      const drag = dragged.current
-      dragged.current = undefined
-      const action = drag === undefined ? undefined : dropAction(drag.card, drag.from, column)
-      if (drag !== undefined && action !== undefined) void act(drag.card, action)
-    },
-  })
-
   const label: Record<CardAction, string> = {
     open: t.open, done: t.markDone, snooze: t.snooze, dismiss: t.dismiss, unsnooze: t.unsnooze, reopen: t.reopen, stop: t.stop,
   }
@@ -207,15 +117,13 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
       open={openCard === cardKey(item)}
       onToggle={() => toggleCard(item)}
       onAct={(action) => { void act(item, action) }}
-      onDragStart={() => { dragged.current = { card: item, from: column } }}
-      onDragEnd={() => { dragged.current = undefined; setDropOn(undefined) }}
     />
   )
 
   if (board === undefined) {
     return (
       <div className="mishu-page">
-        <div className="mishu-head"><div className="mishu-title"><h1>{t.title}</h1><DshActions lang={lang} locale={locale} showUpdate /></div></div>
+        <div className="mishu-head"><div className="mishu-title"><h1>{t.title}</h1></div></div>
         {error === undefined ? <p className="mishu-empty">{t.loading}</p> : <div className="mishu-error">{t.failed}{error}</div>}
       </div>
     )
@@ -240,102 +148,119 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
     { id: 'watch', label: t.sourceWatch },
     { id: 'manual', label: t.sourceManual },
   ]
-  const template = `minmax(0, ${widths[0]}fr) 10px minmax(0, ${widths[1]}fr) 10px minmax(0, ${widths[2]}fr)`
-  const divider = (index: 0 | 1) => (
-    <div
-      className="mishu-divider"
-      role="separator"
-      aria-orientation="vertical"
-      title={t.resize}
-      onPointerDown={startResize(index)}
-      onDoubleClick={resetWidths}
-    />
-  )
+  const sourceRows = [
+    { key: 'github', state: board.sources.github.state, text: board.sources.github.text, topic: { kind: 'github-error' as const } },
+    ...board.sources.mail.map(m => ({ key: `mail-${m.id}`, state: m.state, text: m.text, topic: { kind: 'mail-error' as const, accountId: m.id } })),
+    ...board.sources.watch.map(w => ({ key: `watch-${w.id}`, state: w.state, text: w.text, topic: { kind: 'watch-error' as const, watchId: w.id } })),
+  ]
+  const activeSourceRows = sourceRows.filter(row => row.state !== 'off')
+  const sourceProblems = activeSourceRows.filter(row => row.state === 'never' || row.state === 'error').length
+  const sourceSummary = activeSourceRows.length === 0
+    ? t.sourcesNone
+    : sourceProblems > 0 ? t.sourcesNeedCheck(sourceProblems) : t.sourcesOkay(activeSourceRows.length)
+  const sourceStatus = activeSourceRows.length === 0 ? 'off'
+    : activeSourceRows.some(row => row.state === 'error') ? 'error'
+      : sourceProblems > 0 ? 'warn' : 'ok'
+  const statusTabs: Array<{ id: Column; label: string; count: number }> = [
+    { id: 'handle', label: t.handle, count: columns.handle.length },
+    { id: 'remember', label: t.remember, count: columns.remember.length },
+    { id: 'done', label: t.done, count: columns.done.total },
+  ]
+  const isFirstRun = everything.length === 0 && sourceRows.every(row => row.state === 'off' || row.state === 'never') && source === 'all'
   return (
     <div className="mishu-page" data-mishu-board="">
       <div className="mishu-head">
         <div className="mishu-title">
-          <h1>{t.title}</h1>
-          <div className="mishu-tabs" role="tablist">
-            <button type="button" role="tab" aria-selected={tab === 'board'} className={tab === 'board' ? 'active' : ''} onClick={() => setTab('board')}>{t.tabBoard}</button>
-            <button type="button" role="tab" aria-selected={tab === 'notes'} className={tab === 'notes' ? 'active' : ''} onClick={() => setTab('notes')}>{t.tabNotes}</button>
-            <button type="button" role="tab" aria-selected={tab === 'mail'} className={tab === 'mail' ? 'active' : ''} onClick={() => setTab('mail')}>{t.tabMail}</button>
-            <button type="button" role="tab" aria-selected={tab === 'settings'} className={tab === 'settings' ? 'active' : ''} onClick={() => setTab('settings')}>{t.tabSettings}</button>
-          </div>
-          <DshActions lang={lang} locale={locale} showUpdate={board.toolbar.updateButton} />
-        </div>
-        <div className="mishu-sources">
-          <span>
-            <i className={`mishu-dot ${board.sources.github.state}`} />{board.sources.github.text}
-            {board.sources.github.state === 'error' ? <AskAI topic={{ kind: 'github-error' }} lang={lang} locale={locale} openChat={openChat} compact /> : null}
-          </span>
-          {board.sources.mail.map(m => (
-            <span key={m.id}>
-              <i className={`mishu-dot ${m.state}`} />{m.text}
-              {m.state === 'error' ? <AskAI topic={{ kind: 'mail-error', accountId: m.id }} lang={lang} locale={locale} openChat={openChat} compact /> : null}
-            </span>
-          ))}
-          {board.sources.watch.map(w => (
-            <span key={`watch-${w.id}`}>
-              <i className={`mishu-dot ${w.state}`} />{w.text}
-              {w.state === 'error' ? <AskAI topic={{ kind: 'watch-error', watchId: w.id }} lang={lang} locale={locale} openChat={openChat} compact /> : null}
-            </span>
-          ))}
-          <button type="button" className="mishu-btn" disabled={syncing} onClick={() => { void sync() }}>{syncing ? t.syncing : t.sync}</button>
+          <div className="mishu-brand"><h1>{t.title}</h1><span>{t.positioning}</span></div>
+          <nav className="mishu-main-nav" aria-label={t.mainNavigation}>
+            <div className="mishu-tabs" role="group">
+              <button type="button" aria-pressed={tab === 'board'} className={tab === 'board' ? 'active' : ''} onClick={() => setTab('board')}>{t.tabBoard}</button>
+              <button type="button" aria-pressed={tab === 'mail'} className={tab === 'mail' ? 'active' : ''} onClick={() => setTab('mail')}>{t.tabMail}</button>
+              <button type="button" aria-pressed={tab === 'notes'} className={tab === 'notes' ? 'active' : ''} onClick={() => setTab('notes')}>{t.tabNotes}</button>
+            </div>
+            <button type="button" className={`mishu-settings-nav${tab === 'settings' ? ' active' : ''}`} aria-pressed={tab === 'settings'} onClick={() => setTab('settings')}>
+              <SettingsIcon />{t.tabSettings}
+            </button>
+          </nav>
         </div>
       </div>
-      {tab === 'settings' ? <MishuSettings lang={lang} locale={locale} openChat={openChat} onSaved={() => { void load() }} /> : null}
+      {tab === 'settings' ? <MishuSettings lang={lang} locale={locale} openChat={openChat} onSaved={() => { void load() }} maintenance={<DshActions lang={lang} locale={locale} showUpdate={board.toolbar.updateButton} />} /> : null}
       {tab === 'mail' ? <MishuMail lang={lang} locale={locale} /> : null}
       {tab === 'notes' ? <MishuNotes lang={lang} locale={locale} openChat={openChat} /> : null}
       {tab === 'settings' || tab === 'mail' || tab === 'notes' ? null : <>
       {error === undefined ? null : <div className="mishu-error">{t.failed}{error}</div>}
-      <p className="mishu-summary">{board.summary} <AskAI topic={{ kind: 'summary' }} lang={lang} locale={locale} openChat={openChat} compact /></p>
-
-      <div className="mishu-metrics">
-        <div className="mishu-metric">
-          <div className="mishu-metric-label">{t.metricHandle}</div>
-          <div className="mishu-metric-value">{metrics.handle}{metrics.overdue > 0 ? <small className="mishu-danger">{metrics.overdue} {t.metricOverdue}</small> : null}</div>
-        </div>
-        <div className="mishu-metric"><div className="mishu-metric-label">{t.metricSoon}</div><div className="mishu-metric-value">{metrics.dueSoon}</div></div>
-        <div className="mishu-metric"><div className="mishu-metric-label">{t.metricClosed}</div><div className="mishu-metric-value">{metrics.closedToday}</div></div>
-        <div className="mishu-metric">
-          <div className="mishu-metric-label">{t.metricShadow}</div>
-          <div className="mishu-metric-value">{metrics.shadow}{board.markRead === 'shadow' ? <small className="mishu-warn">{t.shadowTag}</small> : null}</div>
+      <div className="mishu-workspace-intro">
+        <p className="mishu-summary">{board.summary} <AskAI topic={{ kind: 'summary' }} lang={lang} locale={locale} openChat={openChat} compact /></p>
+        {metrics.dueSoon > 0 ? <span className="mishu-due-soon">{t.metricSoon}<b>{metrics.dueSoon}</b></span> : null}
+        <div className="mishu-workspace-tools">
+          <details className="mishu-source-health">
+            <summary><i className={`mishu-dot ${sourceStatus}`} />{sourceSummary}<span className="mishu-source-health-label">{t.sourceStatus}</span></summary>
+            <div className="mishu-source-health-list">
+              {sourceRows.map(row => (
+                <div key={row.key} className="mishu-source-row">
+                  <span><i className={`mishu-dot ${row.state}`} />{row.text}</span>
+                  {row.state === 'error' ? <AskAI topic={row.topic} lang={lang} locale={locale} openChat={openChat} compact /> : null}
+                </div>
+              ))}
+              {activeSourceRows.length === 0 ? <p className="mishu-hint">{t.sourcesSetupHint}</p> : null}
+            </div>
+          </details>
+          <button type="button" className="mishu-btn" disabled={syncing} onClick={() => { void sync() }}>{syncing ? t.syncing : t.sync}</button>
         </div>
       </div>
 
-      <div className="mishu-filters" role="group">
-        {sources.map(s => (
-          <button key={s.id} type="button" aria-pressed={source === s.id} className={`mishu-chip ${source === s.id ? 'active' : ''}`} onClick={() => setSource(s.id)}>
-            {s.label}<span>{count(s.id)}</span>
-          </button>
-        ))}
+      <div className="mishu-board-toolbar">
+        <div className="mishu-status-tabs" role="group" aria-label={t.statusNavigation}>
+          {statusTabs.map(s => (
+            <button key={s.id} type="button" aria-pressed={status === s.id} className={status === s.id ? 'active' : ''} onClick={() => { setStatus(s.id); setOpenCard(undefined) }}>
+              {s.label}<span>{s.count}</span>
+            </button>
+          ))}
+        </div>
+        <label className="mishu-source-filter">{t.filterSource}
+          <select value={source} onChange={event => { setSource(event.target.value as Source); setOpenCard(undefined) }}>
+            {sources.map(s => <option key={s.id} value={s.id}>{s.label} · {count(s.id)}</option>)}
+          </select>
+        </label>
+        <AddForm
+          lang={lang}
+          locale={locale}
+          open={adding}
+          onOpenChange={setAdding}
+          onAdded={next => { setBoard(next); setStatus('remember'); setSource('all') }}
+        />
       </div>
 
-      <div className="mishu-columns" ref={columnsRef} style={{ ['--mishu-cols' as string]: template }}>
-        <section className={`mishu-col ${dropOn === 'handle' ? 'drop' : ''}`} {...dropProps('handle')} aria-label={t.handle}>
-          <div className="mishu-col-head">{t.handle}<span>{columns.handle.length}</span></div>
-          {columns.handle.length === 0 ? <div className="mishu-empty">{t.emptyHandle}</div> : columns.handle.map(item => card(item, 'handle'))}
-        </section>
-        {divider(0)}
-        <section className={`mishu-col ${dropOn === 'remember' ? 'drop' : ''}`} {...dropProps('remember')} aria-label={t.remember} title={t.dropRemember}>
-          <div className="mishu-col-head">{t.remember}<span>{columns.remember.length}</span></div>
-          {columns.remember.length === 0 ? <div className="mishu-empty">{t.emptyRemember}</div> : columns.remember.map(item => card(item, 'remember'))}
-          <AddForm lang={lang} locale={locale} onAdded={next => setBoard(next)} />
-        </section>
-        {divider(1)}
-        <section className={`mishu-col ${dropOn === 'done' ? 'drop' : ''}`} {...dropProps('done')} aria-label={t.done} title={t.dropDone}>
-          <div className="mishu-col-head">{t.done}<span>{columns.done.total}</span></div>
-          {columns.done.groups.length === 0 ? <div className="mishu-empty">{t.emptyDone}</div> : columns.done.groups.map(group => (
+      {metrics.shadow > 0 ? <div className="mishu-banner">{t.shadow(metrics.shadow)}</div> : null}
+
+      <section className="mishu-worklist" role="region" aria-label={statusTabs.find(s => s.id === status)?.label}>
+        {status === 'done' ? (
+          columns.done.groups.length === 0 ? <div className="mishu-empty-state"><strong>{t.emptyDone}</strong></div> : <>
+            {columns.done.groups.map(group => (
             <details key={group.reason} className="mishu-group">
               <summary>{group.label}<span>{group.items.length}</span></summary>
               {group.items.map(item => card(item, 'done'))}
             </details>
-          ))}
-          {columns.done.total > 0 ? <p className="mishu-hint">{t.doneHint}</p> : null}
-          {metrics.shadow > 0 ? <div className="mishu-banner">{t.shadow(metrics.shadow)}</div> : null}
-        </section>
-      </div>
+            ))}
+            <p className="mishu-hint">{t.doneHint}</p>
+          </>
+        ) : status === 'handle' ? (
+          columns.handle.length > 0 ? columns.handle.map(item => card(item, 'handle')) : isFirstRun ? (
+            <div className="mishu-welcome">
+              <div className="mishu-welcome-mark" aria-hidden="true">✦</div>
+              <h2>{t.welcomeTitle}</h2>
+              <p>{t.welcomeBody}</p>
+              <div className="mishu-actions">
+                <button type="button" className="mishu-btn primary" onClick={() => setTab('settings')}>{t.connectSource}</button>
+                <button type="button" className="mishu-btn" onClick={() => { setAdding(true); document.querySelector('.mishu-board-toolbar')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }}>{t.add}</button>
+                <button type="button" className="mishu-btn" onClick={() => setTab('notes')}>{t.captureNote}</button>
+              </div>
+            </div>
+          ) : <div className="mishu-empty-state"><strong>{source === 'all' ? t.emptyHandle : t.emptySource}</strong><p>{t.emptyQueueHint}</p></div>
+        ) : (
+          columns.remember.length > 0 ? columns.remember.map(item => card(item, 'remember')) : <div className="mishu-empty-state"><strong>{source === 'all' ? t.emptyRemember : t.emptySource}</strong></div>
+        )}
+      </section>
       </>}
     </div>
   )
@@ -353,8 +278,6 @@ interface CardProps {
   open: boolean
   onToggle: () => void
   onAct: (action: CardAction) => void
-  onDragStart: () => void
-  onDragEnd: () => void
 }
 
 /**
@@ -364,7 +287,7 @@ interface CardProps {
  * "keeping" say what this is, where the problem is and what to do; "done for
  * you" stays short and tells the full story underneath.
  */
-function Card({ item, column, lang, locale, busy, label, openChat, open, onToggle, onAct, onDragStart, onDragEnd }: CardProps) {
+function Card({ item, column, lang, locale, busy, label, openChat, open, onToggle, onAct }: CardProps) {
   const t = TEXT[lang]
   const [detail, setDetail] = useState<MatterDetail | { error: string } | undefined>()
   const explain = item.explain
@@ -386,7 +309,6 @@ function Card({ item, column, lang, locale, busy, label, openChat, open, onToggl
       <div className={`mishu-row-explain ${className}`}><span className="mishu-row-label">{name}</span><span>{text}</span></div>
     )
 
-  const movable = item.target === 'matter' && column !== 'done'
   return (
     <div className={`mishu-card ${open ? 'open' : ''} ${item.tone === 'normal' ? '' : item.tone}`}>
       <div
@@ -395,11 +317,6 @@ function Card({ item, column, lang, locale, busy, label, openChat, open, onToggl
         tabIndex={0}
         aria-expanded={open}
         title={open ? t.hide : compact ? t.explainDone : t.detail}
-        // Dragging lives on the title row only, so the unfolded body below stays
-        // selectable: text inside a draggable element cannot be selected with a mouse.
-        draggable={movable}
-        onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; onDragStart() }}
-        onDragEnd={onDragEnd}
         onClick={onToggle}
         onKeyDown={(event) => {
           if (event.key !== 'Enter' && event.key !== ' ') return
@@ -474,9 +391,10 @@ function Card({ item, column, lang, locale, busy, label, openChat, open, onToggl
 const EMPTY: NewItem = { title: '', due: '', repeat: 'none', category: 'other', note: '' }
 
 /** "Tell me something": a small form with a live preview of what was understood. */
-function AddForm({ lang, locale, onAdded }: { lang: UiLang; locale: () => string; onAdded: (board: BoardData) => void }) {
+function AddForm({ lang, locale, open, onOpenChange, onAdded }: {
+  lang: UiLang; locale: () => string; open: boolean; onOpenChange: (open: boolean) => void; onAdded: (board: BoardData) => void
+}) {
   const t = TEXT[lang]
-  const [open, setOpen] = useState(false)
   const [item, setItem] = useState<NewItem>(EMPTY)
   const [preview, setPreview] = useState<{ ok: boolean; text: string } | undefined>()
   const [saving, setSaving] = useState(false)
@@ -493,7 +411,7 @@ function AddForm({ lang, locale, onAdded }: { lang: UiLang; locale: () => string
   }, [open, item, locale])
 
   if (!open) {
-    return <button type="button" className="mishu-btn mishu-add-toggle" onClick={() => setOpen(true)}>+ {t.add}</button>
+    return <button type="button" className="mishu-btn mishu-add-toggle" onClick={() => onOpenChange(true)}>+ {t.add}</button>
   }
 
   const set = (key: keyof NewItem) => (event: { target: { value: string } }) => setItem({ ...item, [key]: event.target.value })
@@ -504,7 +422,7 @@ function AddForm({ lang, locale, onAdded }: { lang: UiLang; locale: () => string
     if (result.ok) {
       onAdded(result.board)
       setItem(EMPTY)
-      setOpen(false)
+      onOpenChange(false)
     } else {
       setPreview({ ok: false, text: result.message })
     }
@@ -532,22 +450,27 @@ function AddForm({ lang, locale, onAdded }: { lang: UiLang; locale: () => string
       <div className={`mishu-preview ${preview?.ok === false ? 'mishu-danger' : ''}`}>{preview?.text ?? t.previewHint}</div>
       <div className="mishu-actions">
         <button type="button" className="mishu-btn primary" disabled={saving || preview?.ok !== true} onClick={() => { void save() }}>{t.save}</button>
-        <button type="button" className="mishu-btn" onClick={() => { setOpen(false); setItem(EMPTY) }}>{t.cancel}</button>
+        <button type="button" className="mishu-btn" onClick={() => { onOpenChange(false); setItem(EMPTY) }}>{t.cancel}</button>
       </div>
       <p className="mishu-hint">{t.chatHint}</p>
     </div>
   )
 }
 
+function SettingsIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Z" />
+      <path d="m19.4 13.5 1.1.9-1.3 2.3-1.4-.5a7.9 7.9 0 0 1-1.5.9l-.3 1.5h-2.7l-.4-1.5a7.9 7.9 0 0 1-1.6-.9l-1.4.5-1.3-2.3 1.1-.9a7.1 7.1 0 0 1 0-1.8l-1.1-.9 1.3-2.3 1.4.5a7.9 7.9 0 0 1 1.6-.9l.4-1.5h2.7l.3 1.5a7.9 7.9 0 0 1 1.5.9l1.4-.5 1.3 2.3-1.1.9a7.1 7.1 0 0 1 0 1.8Z" transform="translate(-1.5 -1.5) scale(1.08)" />
+    </svg>
+  )
+}
+
 type ActionStatus = { ok: boolean; text: string } | undefined
 
 /**
- * The buttons that act on DSH itself — "restart DSH" and "update DSH plugins" —
- * drawn inside one outline, so they read as one group of actions on the Host
- * rather than as things the secretary does. The Star link sits outside that
- * outline, because starring is not an action on DSH: it opens this plugin's
- * GitHub repository, where you star it with your own account. Their one-line
- * outcomes appear under the row, not inside the outline.
+ * Host maintenance stays with the rest of the advanced settings, away from
+ * the daily work queue. The outcome appears immediately below the controls.
  */
 function DshActions({ lang, locale, showUpdate }: { lang: UiLang; locale: () => string; showUpdate: boolean }) {
   const t = TEXT[lang]
@@ -559,7 +482,6 @@ function DshActions({ lang, locale, showUpdate }: { lang: UiLang; locale: () => 
           <RestartButton lang={lang} locale={locale} setStatus={setStatus} />
           {showUpdate ? <><span className="mishu-dsh-sep" aria-hidden="true" /><UpdatePluginsButton lang={lang} locale={locale} setStatus={setStatus} /></> : null}
         </div>
-        <StarButton lang={lang} />
       </div>
       {status === undefined ? null : <span className={status.ok ? 'mishu-hint mishu-status' : 'mishu-hint mishu-status mishu-warn'}>{status.text}</span>}
     </div>
@@ -685,22 +607,6 @@ function UpdatePluginsButton({ lang, locale, setStatus }: {
       disabled={running}
       onClick={() => { void update() }}
     >{progress ?? t.updatePlugins}</button>
-  )
-}
-
-/** The repository this plugin lives in: a star is given by hand, on GitHub. */
-const REPO = 'https://github.com/AIcivilization/dsh-mishu'
-
-/** "Star": opens the repository on GitHub; starring itself needs the visitor's own account. */
-function StarButton({ lang }: { lang: UiLang }) {
-  const t = TEXT[lang]
-  return (
-    <a className="mishu-btn mishu-star" href={REPO} target="_blank" rel="noreferrer" title={t.starTip} aria-label={t.starTitle}>
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
-        <path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.6 9.7l5.8-.8z" />
-      </svg>
-      {t.star}
-    </a>
   )
 }
 

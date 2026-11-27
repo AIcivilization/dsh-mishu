@@ -200,6 +200,6 @@ export const CAPTURE_STYLES = `
 
 /**
  * Every style sheet in one tag, so the overlay looks right even on the first
- * render — and so the wall's rules are already there when 随手贴 first paints.
+ * render — and so the note page styles are available when its capture overlay opens.
  */
 export const ALL_STYLES = `${STYLES}${DESK_STYLES}${CAPTURE_STYLES}`

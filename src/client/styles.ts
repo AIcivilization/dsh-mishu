@@ -20,33 +20,21 @@ const SURFACE = v('bg-layer-0', v('bg-base', 'Canvas'))
 export const STYLES = `
 .mishu-page{box-sizing:border-box;height:100%;overflow:auto;padding:20px 24px 32px;color:${TEXT};font-size:13px;line-height:1.5}
 .mishu-page *{box-sizing:border-box}
-.mishu-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.mishu-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
 .mishu-head h1{font-size:18px;font-weight:600;margin:0}
-.mishu-sources{display:flex;align-items:center;gap:10px;color:${MUTED};font-size:12px;flex-wrap:wrap}
+.mishu-brand{display:flex;flex-direction:column;gap:1px;margin-right:10px}
+.mishu-brand span{font-size:10px;color:${FAINT}}
 .mishu-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:1px;background:${FAINT}}
-.mishu-dot.ok{background:${OK}}.mishu-dot.error{background:${DANGER}}
-.mishu-summary{font-size:15px;margin:4px 0 14px;max-width:72ch}
-.mishu-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
-.mishu-metric{background:${LAYER1};border-radius:10px;padding:10px 12px}
-.mishu-metric-label{font-size:12px;color:${MUTED}}
-.mishu-metric-value{font-size:22px;font-weight:600;line-height:1.3}
-.mishu-metric-value small{font-size:12px;font-weight:400;margin-left:6px}
+.mishu-dot.ok{background:${OK}}.mishu-dot.warn{background:${WARN}}.mishu-dot.error{background:${DANGER}}
+.mishu-summary{font-size:15px;margin:2px 0;max-width:72ch;flex:1 1 380px}
+.mishu-due-soon{display:inline-flex;align-items:center;gap:5px;margin-top:2px;padding:4px 8px;border-radius:999px;background:${LAYER1};color:${MUTED};font-size:11px;white-space:nowrap}
+.mishu-due-soon b{font-size:12px;color:${TEXT}}
 .mishu-danger{color:${DANGER}}.mishu-warn{color:${WARN}}
-.mishu-columns{display:grid;grid-template-columns:var(--mishu-cols,minmax(0,1fr) 10px minmax(0,1fr) 10px minmax(0,1fr));gap:0;align-items:stretch}
-.mishu-divider{cursor:col-resize;position:relative;touch-action:none}
-.mishu-divider::after{content:'';position:absolute;top:8px;bottom:8px;left:4px;width:2px;border-radius:1px;background:transparent;transition:background .12s}
-.mishu-divider:hover::after,.mishu-divider:active::after{background:${ACCENT}}
-.mishu-col{background:${LAYER1};border-radius:12px;padding:10px;min-height:120px;min-width:0;border:1px solid transparent;transition:border-color .12s;align-self:start}
-.mishu-col.drop{border-color:${ACCENT};border-style:dashed}
-.mishu-col-head{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;margin:2px 4px 8px}
-.mishu-col-head span{color:${MUTED};font-weight:400}
 .mishu-empty{color:${FAINT};padding:8px 4px}
 .mishu-card{background:${LAYER2};border:1px solid ${LINE};border-radius:8px;padding:6px 8px;margin-bottom:8px}
 .mishu-card.danger{border-color:${DANGER}}
 .mishu-card.open{padding-bottom:8px}
 .mishu-card-head{display:flex;align-items:flex-start;gap:6px;width:100%;font:inherit;font-size:13px;text-align:left;color:inherit;background:transparent;border:0;border-radius:6px;padding:3px 4px;cursor:pointer}
-.mishu-card-head[draggable=true]{cursor:grab}
-.mishu-card-head[draggable=true]:active{cursor:grabbing}
 .mishu-card-head:hover{background:${HOVER}}
 .mishu-card-head:focus-visible{outline:2px solid ${ACCENT};outline-offset:1px}
 .mishu-caret{flex:0 0 auto;width:0;height:0;margin-top:6px;border-left:4px solid ${FAINT};border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .12s}
@@ -113,7 +101,7 @@ export const STYLES = `
 .mishu-code-row{display:flex;align-items:center;gap:10px;margin:2px 0 10px}
 .mishu-code{font:600 26px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:3px;user-select:all;padding:4px 10px;border-radius:8px;background:${LAYER2}}
 .mishu-add>.mishu-hint{margin-bottom:8px}
-.mishu-title{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.mishu-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%}
 /* "Restart DSH" and "update DSH plugins" in one outline: both act on the Host itself. */
 .mishu-dsh-wrap{display:inline-flex;flex-direction:column;align-items:flex-start;gap:4px}
 .mishu-dsh-row{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -123,17 +111,40 @@ export const STYLES = `
 .mishu-dsh-group .mishu-btn:hover:not(:disabled){background:${LAYER2}}
 .mishu-dsh-sep{width:1px;align-self:stretch;margin:3px 2px;background:${LINE_STRONG}}
 .mishu-status{white-space:pre-wrap;max-width:46ch}
-.mishu-star{display:inline-flex;align-items:center;gap:4px;text-decoration:none}
-.mishu-star svg{flex:none}
-.mishu-star:hover{color:${ACCENT};border-color:${ACCENT}}
 .mishu-tabs{display:flex;gap:2px;background:${LAYER1};border-radius:8px;padding:2px}
 .mishu-tabs button{font:inherit;font-size:13px;color:${MUTED};background:transparent;border:0;border-radius:6px;padding:3px 12px;cursor:pointer}
 .mishu-tabs button.active{background:${LAYER2};color:${TEXT}}
-.mishu-filters{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
-.mishu-chip{font:inherit;font-size:12px;color:${MUTED};background:transparent;border:1px solid ${LINE_STRONG};border-radius:999px;padding:2px 10px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
-.mishu-chip span{color:${FAINT}}
-.mishu-chip.active{border-color:${ACCENT};color:${ACCENT}}
-.mishu-chip.active span{color:${ACCENT}}
+.mishu-main-nav{display:flex;align-items:center;gap:6px;margin-left:auto}
+.mishu-settings-nav{display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:12px;color:${MUTED};background:transparent;border:1px solid transparent;border-radius:8px;padding:5px 9px;cursor:pointer}
+.mishu-settings-nav:hover,.mishu-settings-nav.active{color:${TEXT};background:${LAYER1};border-color:${LINE}}
+.mishu-workspace-intro{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px}
+.mishu-workspace-tools{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.mishu-source-health{position:relative;color:${MUTED};font-size:12px;z-index:5}
+.mishu-source-health>summary{display:flex;align-items:center;gap:4px;list-style:none;cursor:pointer;white-space:nowrap;border:1px solid ${LINE};border-radius:7px;padding:4px 8px}
+.mishu-source-health>summary::-webkit-details-marker{display:none}
+.mishu-source-health[open]>summary{background:${LAYER1}}
+.mishu-source-health-label{color:${FAINT};font-size:10px;margin-left:4px}
+.mishu-source-health-list{position:absolute;right:0;top:calc(100% + 4px);width:min(380px,82vw);padding:8px 10px;border:1px solid ${LINE_STRONG};border-radius:9px;background:${SURFACE};box-shadow:0 8px 26px rgba(0,0,0,.18)}
+.mishu-source-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 2px;color:${TEXT};font-size:12px}
+.mishu-board-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:8px 10px;background:${LAYER1};border-radius:10px}
+.mishu-status-tabs{display:flex;align-items:center;gap:2px;background:${LAYER2};border-radius:8px;padding:2px}
+.mishu-status-tabs button{display:inline-flex;align-items:center;gap:7px;font:inherit;font-size:12px;color:${MUTED};background:transparent;border:0;border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap}
+.mishu-status-tabs button span{min-width:16px;text-align:center;color:${FAINT};font-size:11px;font-variant-numeric:tabular-nums}
+.mishu-status-tabs button.active{color:${TEXT};background:${SURFACE};box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.mishu-status-tabs button.active span{color:${ACCENT}}
+.mishu-source-filter{display:flex;align-items:center;gap:6px;font-size:11px;color:${FAINT};white-space:nowrap}
+.mishu-source-filter select{font:inherit;font-size:12px;color:${TEXT};background:${SURFACE};border:1px solid ${LINE_STRONG};border-radius:6px;padding:4px 8px;max-width:200px}
+.mishu-board-toolbar .mishu-add-toggle{width:auto;margin-left:auto;text-align:center;border-style:solid;white-space:nowrap}
+.mishu-board-toolbar .mishu-add{flex:1 0 100%;margin-top:0}
+.mishu-worklist{width:min(100%,1040px)}
+.mishu-empty-state{padding:20px 16px;border-radius:10px;background:${LAYER1};color:${MUTED}}
+.mishu-empty-state strong{font-size:14px;color:${TEXT}}
+.mishu-empty-state p{margin:4px 0 0;font-size:12px;color:${FAINT}}
+.mishu-welcome{max-width:680px;margin:26px auto 0;padding:28px 30px;text-align:center;border:1px solid ${LINE};border-radius:16px;background:${LAYER1}}
+.mishu-welcome-mark{display:grid;place-items:center;width:36px;height:36px;margin:0 auto 10px;border-radius:12px;background:${LAYER2};color:${ACCENT};font-size:20px}
+.mishu-welcome h2{margin:0;font-size:18px;font-weight:600;color:${TEXT}}
+.mishu-welcome>p{max-width:52ch;margin:8px auto 14px;color:${MUTED};font-size:13px}
+.mishu-welcome .mishu-actions{justify-content:center}
 .mishu-settings{display:flex;flex-direction:column;gap:8px;max-width:760px}
 .mishu-panel{background:${LAYER1};border:1px solid transparent;border-radius:12px;padding:6px 10px}
 .mishu-panel.open{border-color:${LINE}}
@@ -216,5 +227,6 @@ export const STYLES = `
 .mishu-mail-attachments{margin:10px 0 0}
 .mishu-mail-attachment{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;background:${LAYER2};border-radius:6px;padding:4px 8px;margin-bottom:4px;word-break:break-all}
 .mishu-mail-text{white-space:pre-wrap;word-break:break-word;font:inherit;font-size:13px;line-height:1.6;margin:10px 0 0;padding-top:10px;border-top:1px solid ${LINE};max-height:52vh;overflow:auto}
-@media (max-width:820px){.mishu-columns{grid-template-columns:1fr;gap:12px}.mishu-divider{display:none}.mishu-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.mishu-grid5{grid-template-columns:repeat(2,minmax(0,1fr))}.mishu-mail-body{grid-template-columns:1fr}.mishu-mail-folders{flex-direction:row;flex-wrap:wrap;align-items:center}}
+@media (max-width:820px){.mishu-title{gap:8px}.mishu-brand{margin-right:4px}.mishu-brand span{display:none}.mishu-main-nav{margin-left:0}.mishu-workspace-intro{flex-direction:column;gap:8px}.mishu-workspace-tools{width:100%;justify-content:space-between}.mishu-board-toolbar{gap:8px}.mishu-source-filter{margin-left:auto}.mishu-grid5{grid-template-columns:repeat(2,minmax(0,1fr))}.mishu-mail-body{grid-template-columns:1fr}.mishu-mail-folders{flex-direction:row;flex-wrap:wrap;align-items:center}}
+@media (max-width:520px){.mishu-page{padding:14px 12px 24px}.mishu-main-nav{order:3;width:100%;margin-left:0}.mishu-tabs{flex:1}.mishu-tabs button{flex:1}.mishu-settings-nav{margin-left:auto}.mishu-board-toolbar{align-items:stretch}.mishu-status-tabs{width:100%;justify-content:stretch}.mishu-status-tabs button{flex:1;justify-content:center;padding-inline:5px}.mishu-source-filter{margin-left:0}.mishu-source-filter select{max-width:none}.mishu-board-toolbar .mishu-add-toggle{margin-left:auto}.mishu-welcome{padding:22px 16px}.mishu-welcome .mishu-actions{flex-direction:column}.mishu-welcome .mishu-actions button{width:100%}}
 `
