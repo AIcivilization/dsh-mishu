@@ -32,38 +32,48 @@ const CSS = `
 .mishu-desk-hub-line{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--desk-ink3);font-size:12px}
 .mishu-desk-hub-day{font-variant-numeric:tabular-nums}
 .mishu-desk-hub-hint{min-width:0;overflow:hidden;color:var(--desk-ink3);font-size:11px;white-space:nowrap;text-overflow:ellipsis}
-/* 输入框上方那一排小卡片：一条便签一张，最多露两行，再多就在这一小块里滚。
-   像 Mac 的程序坞：鼠标移上去，那一张在原地浮起一张大一圈的（.mishu-desk-lens），露出完整标题；
-   旁边几张按离鼠标的远近微微鼓起（--s，由页面算）。浮起的那张画在 dock 这层，不会被滚动区切掉。 */
+/* 输入框上方那一排小卡片：像 Mac 的程序坞，一样大的竖牌（44×60）排成一行，排不下就横着滚。
+   鼠标移上去，那一张原地浮起一张宽高都两倍的（.mishu-desk-lens，88×120），露出类别和更多标题；
+   旁边几张按离鼠标的远近微微鼓起（--s，由页面算）。浮起的那张画在 dock 这层，不会被滚动区切掉。
+   改这里的尺寸时，两倍的关系要一起改。 */
 .mishu-desk-dock{position:relative}
-.mishu-desk-chips{display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px;max-height:74px;overflow-y:auto;padding:4px 3px;scrollbar-width:thin;scrollbar-color:var(--desk-line-strong) transparent}
-.mishu-desk-chips-empty{color:var(--desk-ink3);font-size:12px;line-height:28px}
+.mishu-desk-chips{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;min-height:68px;overflow-x:auto;overflow-y:hidden;padding:4px 4px;scrollbar-width:thin;scrollbar-color:var(--desk-line-strong) transparent;overscroll-behavior-x:contain}
+.mishu-desk-chips-empty{color:var(--desk-ink3);font-size:12px;line-height:1.5}
 .mishu-desk-chip{
-  appearance:none;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;height:28px;min-width:0;max-width:112px;
-  padding:0 10px 0 8px;border:1px solid var(--desk-line);border-radius:8px;cursor:pointer;
-  background:color-mix(in srgb,var(--tone) 7%,var(--desk-surface));color:var(--desk-ink);font:inherit;font-size:12px;
-  box-shadow:0 2px 6px -5px rgba(20,30,55,.5);transform:scale(var(--s,1));
+  appearance:none;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:stretch;
+  flex:0 0 44px;width:44px;height:60px;padding:10px 4px 4px;overflow:hidden;text-align:left;
+  border:1px solid color-mix(in srgb,var(--tone) 26%,var(--desk-line));border-radius:7px;cursor:pointer;
+  background:color-mix(in srgb,var(--tone) 8%,var(--desk-surface));color:var(--desk-ink);font:inherit;
+  box-shadow:0 3px 8px -6px rgba(20,30,55,.55);transform:scale(var(--s,1));transform-origin:center;
   transition:transform .14s var(--desk-ease),opacity .1s,background .14s,border-color .14s,box-shadow .14s;
   animation:mishu-desk-rise .2s var(--desk-ease) backwards;animation-delay:calc(var(--i,0) * 10ms);
 }
-.mishu-desk-chip:hover{border-color:color-mix(in srgb,var(--tone) 42%,var(--desk-line))}
-/* 被放大镜盖住的那张先隐身，看上去就是它自己浮起来了。 */
+.mishu-desk-chip:hover{border-color:color-mix(in srgb,var(--tone) 48%,var(--desk-line))}
+/* 顶上一道类别色，像牌面的花色。 */
+.mishu-desk-chip-band{position:absolute;left:0;right:0;top:0;height:5px;background:var(--tone)}
+.mishu-desk-chip-name{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere;word-break:break-all;
+  font-size:10px;line-height:1.3;font-weight:500;
+}
+.mishu-desk-chip[data-on]{background:color-mix(in srgb,var(--tone) 22%,var(--desk-surface));border-color:color-mix(in srgb,var(--tone) 64%,var(--desk-line));box-shadow:inset 0 -3px 0 color-mix(in srgb,var(--tone) 72%,transparent),0 3px 8px -6px rgba(20,30,55,.55)}
+.mishu-desk-chip[data-fresh]{animation:mishu-desk-new .9s var(--desk-ease) backwards}
+/* 被放大的那张先隐身，看上去就是它自己变大了。 */
 .mishu-desk-chip[data-lens]{opacity:0}
 .mishu-desk-lens{
-  position:absolute;z-index:20;height:36px;max-width:min(320px,100%);padding:0 13px 0 11px;gap:7px;font-size:13.5px;font-weight:600;
-  pointer-events:none;transform:translateY(-50%);border-color:color-mix(in srgb,var(--tone) 48%,var(--desk-line));
-  border-radius:10px;background:color-mix(in srgb,var(--tone) 12%,var(--desk-surface));
-  box-shadow:0 12px 26px -14px rgba(20,30,55,.55),0 2px 6px -4px rgba(20,30,55,.4);
+  position:absolute;z-index:20;width:88px;height:120px;flex:none;padding:16px 8px 8px;gap:4px;border-radius:12px;
+  pointer-events:none;transform:translateY(-50%);border-color:color-mix(in srgb,var(--tone) 52%,var(--desk-line));
+  background:color-mix(in srgb,var(--tone) 12%,var(--desk-surface));
+  box-shadow:0 16px 30px -14px rgba(20,30,55,.6),0 2px 6px -4px rgba(20,30,55,.4);
   animation:mishu-desk-lens .14s var(--desk-ease) both;
 }
-.mishu-desk-lens[data-on]{background:color-mix(in srgb,var(--tone) 22%,var(--desk-surface));border-color:color-mix(in srgb,var(--tone) 66%,var(--desk-line));box-shadow:inset 0 -2px 0 color-mix(in srgb,var(--tone) 72%,transparent),0 12px 26px -14px rgba(20,30,55,.55)}
-.mishu-desk-lens .mishu-desk-chip-dot{width:9px;height:9px;border-radius:3px}
-.mishu-desk-lens-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mishu-desk-lens-on{flex:0 0 auto;color:color-mix(in srgb,var(--tone) 80%,var(--desk-ink));font-size:11px;font-weight:500}
-.mishu-desk-chip-dot{flex:0 0 auto;width:7px;height:7px;border-radius:2px;background:var(--tone)}
-.mishu-desk-chip-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mishu-desk-chip[data-on]{background:color-mix(in srgb,var(--tone) 20%,var(--desk-surface));border-color:color-mix(in srgb,var(--tone) 62%,var(--desk-line));box-shadow:inset 0 -2px 0 color-mix(in srgb,var(--tone) 72%,transparent)}
-.mishu-desk-chip[data-fresh]{animation:mishu-desk-new .9s var(--desk-ease) backwards}
+.mishu-desk-lens .mishu-desk-chip-band{height:8px}
+.mishu-desk-lens[data-on]{background:color-mix(in srgb,var(--tone) 24%,var(--desk-surface));border-color:color-mix(in srgb,var(--tone) 68%,var(--desk-line));box-shadow:inset 0 -4px 0 color-mix(in srgb,var(--tone) 72%,transparent),0 16px 30px -14px rgba(20,30,55,.6)}
+.mishu-desk-lens-cat{flex:0 0 auto;color:color-mix(in srgb,var(--tone) 80%,var(--desk-ink));font-size:10px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mishu-desk-lens-name{
+  flex:0 1 auto;min-height:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;
+  overflow-wrap:anywhere;word-break:break-all;font-size:12px;line-height:1.35;font-weight:600;
+}
+.mishu-desk-lens-on{margin-top:auto;flex:0 0 auto;color:color-mix(in srgb,var(--tone) 80%,var(--desk-ink));font-size:10px;font-weight:500;white-space:nowrap}
 .mishu-desk-input{
   box-sizing:border-box;width:100%;height:76px;min-height:76px;max-height:160px;padding:10px 12px;
   resize:vertical;border:1px solid var(--desk-line);border-radius:12px;outline:none;
@@ -170,14 +180,13 @@ const CSS = `
 @keyframes mishu-desk-fade{from{opacity:0}to{opacity:1}}
 @keyframes mishu-desk-drop{from{opacity:0;transform:translateY(-14px) scale(.94)}}
 @keyframes mishu-desk-new{0%{opacity:0;transform:translateY(6px) scale(.9)}50%{opacity:1;transform:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--desk-accent) 35%,transparent)}100%{box-shadow:0 0 0 0 transparent}}
-@keyframes mishu-desk-lens{from{opacity:.4;transform:translateY(-50%) scale(.84)}to{opacity:1;transform:translateY(-50%)}}
+@keyframes mishu-desk-lens{from{opacity:.5;transform:translateY(-50%) scale(.5)}to{opacity:1;transform:translateY(-50%)}}
 @keyframes mishu-desk-pop{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
 @media (max-width:820px){
   .mishu-desk{height:min(680px,78vh);min-height:480px;border-radius:14px}
   .mishu-desk-content{inset:82px 12px 16px;justify-content:flex-start;padding:22px 0}
   .mishu-desk-hub-in{padding:14px;border-radius:16px}
   .mishu-desk-input{height:80px;min-height:80px;max-height:150px}
-  .mishu-desk-chip{max-width:96px}
   .mishu-desk-top{left:10px;top:10px;right:10px;flex-direction:column;align-items:stretch;gap:7px}
   .mishu-desk-tabs{align-self:flex-start}
   .mishu-desk-find{align-self:stretch}

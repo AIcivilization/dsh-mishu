@@ -1,7 +1,7 @@
 /**
  * 随手贴：中央快速输入；每记一条，输入框上方就多一张小卡片。小卡片只露标题，点它
- * 才把这一条贴成大卡片放到桌面上（输入框下方）。那一排小卡片像 Mac 的程序坞：鼠标
- * 移上去，那一张放大一点、露出完整标题，旁边几张也跟着微微鼓起。桌面上的大卡片按住顶部能随手拖着
+ * 才把这一条贴成大卡片放到桌面上（输入框下方）。那一排小卡片像 Mac 的程序坞：一样大
+ * 的竖牌排成一行，鼠标移上去，那一张原地放大一倍、露出更多标题，旁边几张也跟着微微鼓起。桌面上的大卡片按住顶部能随手拖着
  * 走、拖右下角能改大小，位置存在 Host 里；再点「展开编辑」进完整的编辑弹层。
  * 在这一页录入的新便签，除了多一张小卡片，也直接贴到桌面上（叠在最上面、自动找空位）；
  * 不想看了点 × 或再点一下小卡片就拿下来。
@@ -275,6 +275,8 @@ export function MishuNotes({ lang, locale, openChat }: {
   const lensRef = useRef<HTMLDivElement | null>(null)
   const [lens, setLens] = useState<{ id: string; cx: number; cy: number } | undefined>()
   const dockFrame = useRef<number | undefined>(undefined)
+  // 放大的是哪一张：鼠标每动一下都要比一次，用 ref 免得等 React 重画。
+  const lensId = useRef<string | undefined>(undefined)
   // 刚点出来的那一张：摆好位置之后滚到看得见的地方。
   const justPinned = useRef<string | undefined>(undefined)
   // 刚记下的那一条：它的小卡片亮一下，让人知道「多了这一张」。
@@ -857,9 +859,8 @@ export function MishuNotes({ lang, locale, openChat }: {
   }
 
   /**
-   * 旁边那几张跟着鼓起来：离鼠标越近越大，最多大一成。上下两排按横向距离的两倍半
-   * 算远近，免得指着上一排时下一排也跟着动。直接改 CSS 变量、不走 React：鼠标每动
-   * 一下都重画几十个按钮不值得。
+   * 旁边那几张跟着鼓起来：离鼠标越近越大，最多大一成。直接改 CSS 变量、不走 React：
+   * 鼠标每动一下都重画几十个按钮不值得。
    */
   const magnify = (x?: number, y?: number) => {
     const box = chipsRef.current
@@ -883,15 +884,39 @@ export function MishuNotes({ lang, locale, openChat }: {
     dockFrame.current = requestAnimationFrame(() => {
       dockFrame.current = undefined
       magnify(clientX, clientY)
+      // 鼠标底下是哪张就放大哪张。放大的那张不接鼠标（pointer-events:none），所以这里
+      // 摸到的总是底下那排真的小卡片；在两张之间的缝里就谁也不放大。
+      const hit = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('[data-chip]') ?? null
+      const id = hit?.dataset.chip
+      if (hit === null || id === undefined) {
+        if (lensId.current !== undefined) hideLens(lensId.current)
+        return
+      }
+      if (id !== lensId.current) showLens(id, hit)
     })
   }
   const onDockLeave = () => {
     if (dockFrame.current !== undefined) cancelAnimationFrame(dockFrame.current)
     dockFrame.current = undefined
     magnify()
+    lensId.current = undefined
     setLens(undefined)
   }
   useEffect(() => () => { if (dockFrame.current !== undefined) cancelAnimationFrame(dockFrame.current) }, [])
+
+  // 一行排不下时横着滚：鼠标滚轮上下滚也换成左右滚，和程序坞一样只有一行。
+  useEffect(() => {
+    const el = chipsRef.current
+    if (el === null) return
+    const onWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+      if (el.scrollWidth <= el.clientWidth + 1) return
+      event.preventDefault()
+      el.scrollLeft += event.deltaY
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
 
   /** 在这张小卡片原地浮起放大的那张：记下它的中心点（相对 dock 这一层）。 */
   const showLens = (id: string, el: HTMLElement) => {
@@ -899,11 +924,15 @@ export function MishuNotes({ lang, locale, openChat }: {
     if (dock === null) return
     const box = dock.getBoundingClientRect()
     const r = el.getBoundingClientRect()
+    lensId.current = id
     setLens({ id, cx: r.left - box.left + r.width / 2, cy: r.top - box.top + r.height / 2 })
   }
-  const hideLens = (id: string) => setLens(current => (current?.id === id ? undefined : current))
+  const hideLens = (id: string) => {
+    if (lensId.current === id) lensId.current = undefined
+    setLens(current => (current?.id === id ? undefined : current))
+  }
 
-  // 放大的那张比原来宽，以原卡为中心摆；碰到 dock 左右边就往里收，不伸出去。
+  // 放大的那张是原卡的两倍，以原卡为中心摆；碰到 dock 左右边就往里收，不伸出去。
   useLayoutEffect(() => {
     const el = lensRef.current
     const dock = dockRef.current
@@ -914,7 +943,7 @@ export function MishuNotes({ lang, locale, openChat }: {
     el.style.top = `${Math.round(lens.cy)}px`
   }, [lens])
 
-  /** 输入框上方的小卡片：一条便签一张，只露几个字；鼠标移上去放大露出标题，点它贴到桌面上，再点拿下来。 */
+  /** 输入框上方的小卡片：一条便签一张一样大的竖牌，只露几个字；鼠标移上去放大一倍，点它贴到桌面上，再点拿下来。 */
   const chip = (note: NoteView, index: number) => {
     const on = pinnedIds.has(note.id)
     const title = headingOf(note, t.noTitle)
@@ -931,19 +960,17 @@ export function MishuNotes({ lang, locale, openChat }: {
         aria-label={`${categoryName(note.category)} · ${title}`}
         aria-description={on ? t.chipUnpin : t.chipPin}
         aria-pressed={on}
-        onPointerEnter={(event) => { if (event.pointerType !== 'touch') showLens(note.id, event.currentTarget) }}
-        onPointerLeave={() => hideLens(note.id)}
         onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) showLens(note.id, event.currentTarget) }}
         onBlur={() => hideLens(note.id)}
         onClick={() => togglePin(note.id)}
       >
-        <span className="mishu-desk-chip-dot" aria-hidden="true" />
+        <span className="mishu-desk-chip-band" aria-hidden="true" />
         <span className="mishu-desk-chip-name">{title}</span>
       </button>
     )
   }
 
-  /** 浮起来的那张：和小卡片一个样子，大一圈，标题整行露出来。只是看的，点击穿过它落到底下那张。 */
+  /** 浮起来的那张：和小卡片一个样子，宽高都是两倍，多露出类别和更多标题。只是看的，点击穿过它落到底下那张。 */
   const lensNote = lens === undefined ? undefined : shown.find(note => note.id === lens.id)
   const lensCard = lensNote === undefined ? null : (
     <div
@@ -954,7 +981,8 @@ export function MishuNotes({ lang, locale, openChat }: {
       aria-hidden="true"
       style={{ left: lens?.cx ?? 0, top: lens?.cy ?? 0 }}
     >
-      <span className="mishu-desk-chip-dot" />
+      <span className="mishu-desk-chip-band" />
+      <span className="mishu-desk-lens-cat">{categoryName(lensNote.category)}</span>
       <span className="mishu-desk-lens-name">{headingOf(lensNote, t.noTitle)}</span>
       {pinnedIds.has(lensNote.id) ? <span className="mishu-desk-lens-on">{t.chipOnDesk}</span> : null}
     </div>
