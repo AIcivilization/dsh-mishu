@@ -38,6 +38,23 @@ const zh = {
   streakDays: (days: number) => `连着记了 ${days} 天`,
   close: '收起',
 
+  // 输入框上方的小卡片与桌面上的大卡片
+  chipsLabel: '便签小卡片',
+  chipsHint: '点小卡片，贴到桌面上',
+  chipPin: '点一下贴到桌面上',
+  chipUnpin: '已经贴在桌面上，再点一下拿下来',
+  chipOnDesk: '在桌面上',
+  deskLabel: '桌面',
+  deskEmpty: '点上面的小卡片，它就会变成大卡片贴到这里。',
+  deskCount: (count: number) => `桌面上贴着 ${count} 张`,
+  clearDesk: '全部拿下',
+  unpin: '从桌面拿下',
+  tidyDesk: '自动排整齐',
+  deskHowTo: '按住卡片顶部拖动，拖右下角改大小',
+  dragHint: '按住拖动；双击或回车展开编辑；方向键微调',
+  resizeHint: '拖这个角改大小',
+  openFull: '展开编辑',
+
   // 三档与搜索
   tabs: { live: '便签', archived: '归档', deleted: '废纸篓' },
   searchPlaceholder: '搜便签…',
@@ -51,7 +68,7 @@ const zh = {
   failed: '没成功：',
 
   // 空状态
-  emptyLive: '还没有便签。上面写一句，按「记下来」就存住了。',
+  emptyLive: '还没有便签。在下面写一句，按「记下来」，这里就多一张小卡片。',
   emptyArchived: '归档里是空的。不想让它占着列表时，用「归档」收起来。',
   emptyTrash: '废纸篓是空的。删掉的便签先来这里，之后还能恢复。',
 
@@ -137,6 +154,22 @@ const en: typeof zh = {
   streakDays: (days: number) => `${days}-day streak`,
   close: 'Close',
 
+  chipsLabel: 'Note cards',
+  chipsHint: 'Click a card to put it on the desk',
+  chipPin: 'Click to put it on the desk',
+  chipUnpin: 'On the desk; click again to take it off',
+  chipOnDesk: 'on the desk',
+  deskLabel: 'Desk',
+  deskEmpty: 'Click a small card above and it lands here as a big one.',
+  deskCount: (count: number) => `${count} on the desk`,
+  clearDesk: 'Clear the desk',
+  unpin: 'Take off the desk',
+  tidyDesk: 'Tidy up',
+  deskHowTo: 'drag a card by its top; drag the bottom-right corner to resize',
+  dragHint: 'Drag to move; double-click or Enter to open; arrow keys nudge',
+  resizeHint: 'Drag this corner to resize',
+  openFull: 'Open',
+
   tabs: { live: 'Notes', archived: 'Archived', deleted: 'Trash' },
   searchPlaceholder: 'Search notes…',
   searchTrashOff: 'Search does not reach the trash',
@@ -147,7 +180,7 @@ const en: typeof zh = {
   reload: 'Refresh',
   failed: 'Did not work: ',
 
-  emptyLive: 'No notes yet. Write one above and press Save.',
+  emptyLive: 'No notes yet. Write one below and press Save; a small card shows up here.',
   emptyArchived: 'Nothing archived. Use “Archive” to put a note away without deleting it.',
   emptyTrash: 'The trash is empty. Deleted notes wait here and can come back.',
 

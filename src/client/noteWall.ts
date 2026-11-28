@@ -213,6 +213,55 @@ export function zoomAt(cam: Cam, at: { x: number; y: number }, scale: number, li
 
 export const ZOOM = { min: 0.28, max: 1.9 }
 
+// ---- 桌面：输入框下方那块，点出来的大卡片贴在这里 ----
+//
+// 和上面那套「世界坐标、以写字区为原点」的墙不是一回事：桌面是写字区下方一块普通
+// 的矩形，坐标从它的左上角算，只往右、往下长。卡片不许拖出左、上、右三边；往下拖
+// 多远，桌面就跟着长多高。尺寸上下限沿用 MIN_CARD / MAX_CARD，和 layout.ts 对得上。
+
+/** 桌面上一张卡片的位置和大小，左上角为原点。 */
+export interface DeskRect { x: number; y: number; w: number; h: number }
+
+/** 刚贴上桌面的大卡片多大：1040 宽的桌面一行并排放得下三张。 */
+export const DESK_CARD: Size = { w: 300, h: 230 }
+
+/** 桌面上的卡片多大：夹在 MIN_CARD / MAX_CARD 之间，也不比桌面还宽。`width` 给 0 表示还没量出来。 */
+export function deskSize(spot: { w?: number; h?: number }, width: number): Size {
+  const widest = width > 0 ? Math.max(MIN_CARD.w, Math.min(MAX_CARD.w, width)) : MAX_CARD.w
+  return {
+    w: Math.round(clampSize(spot.w ?? Math.min(DESK_CARD.w, widest), MIN_CARD.w, widest)),
+    h: Math.round(clampSize(spot.h ?? DESK_CARD.h, MIN_CARD.h, MAX_CARD.h)),
+  }
+}
+
+/** 把卡片收回桌面里：不出左、上、右三边；往下不封顶，桌面会跟着长。`width` 给 0 时不管右边。 */
+export function clampOnDesk(rect: DeskRect, width: number): DeskRect {
+  const right = width > 0 ? Math.max(0, width - rect.w) : Number.POSITIVE_INFINITY
+  return { ...rect, x: Math.round(clampSize(rect.x, 0, right)), y: Math.round(Math.max(0, rect.y)) }
+}
+
+/**
+ * 给一张新卡在桌面上找个空位：从左上角开始，先往右、再往下，挨着已有的卡放，
+ * 卡与卡之间留 `gap`。候选位置只看「贴着某张卡的右边或下边」这几处，所以几十张
+ * 卡也就是几万次比较，不用按像素扫。实在没有就放到最下面一排的开头。
+ */
+export function placeOnDesk(size: Size, taken: DeskRect[], width: number, gap = 16): { x: number; y: number } {
+  const room = width > 0 ? width : size.w
+  const xs = [...new Set([0, ...taken.map(rect => rect.x + rect.w + gap)])]
+    .filter(x => x === 0 || x + size.w <= room)
+    .sort((a, b) => a - b)
+  const ys = [...new Set([0, ...taken.map(rect => rect.y + rect.h + gap)])].sort((a, b) => a - b)
+  const clear = (x: number, y: number): boolean => !taken.some(rect =>
+    x < rect.x + rect.w + gap && rect.x < x + size.w + gap
+    && y < rect.y + rect.h + gap && rect.y < y + size.h + gap)
+  for (const y of ys) {
+    for (const x of xs) {
+      if (clear(x, y)) return { x, y }
+    }
+  }
+  return { x: 0, y: taken.reduce((bottom, rect) => Math.max(bottom, rect.y + rect.h + gap), 0) }
+}
+
 /** 本地日历日，用来数「连续记录几天」。 */
 export function dayKey(at: number): string {
   const date = new Date(at)
