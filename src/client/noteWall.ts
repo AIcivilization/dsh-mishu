@@ -48,6 +48,8 @@ export interface Size {
  * 度、放不下内容，真要读就去点开详情或者拖出来贴成大的。
  */
 export const TILE: Size = { w: 136, h: 48 }
+/** 贴在桌面上的中卡片：一张即时贴的大小，随手拖着走，点开才是能编辑的大卡片。 */
+export const MID: Size = { w: 232, h: 186 }
 /** 拖出来贴在墙上的大卡：没被拖过右下角时就是这个大小。 */
 export const BIG: Size = { w: 372, h: 300 }
 /** 大卡能被缩到多小、放到多大。窄过 220 一行放不下几个字，高过 640 一屏就它了。 */
@@ -65,20 +67,16 @@ export const MAX_CARD: Size = { w: 720, h: 640 }
 export interface Rect { w: number; h: number; dy: number }
 
 /**
- * 正中那一桌：上面一行写字，下面一行索引。两块都得让开 —— 只让开写字区的话，
- * 大卡正好压在那行索引上，看着像把索引盖住了。
+ * 正中那一桌（世界坐标原点）：日期、一句话、一排邮票似的小卡片、输入框。卡片不许压在
+ * 上面，也不许压在它下面那一行（「让 AI 整理」和提示）上。
  *
- * 这几个数字要和 deskStyles.ts 里 `.mishu-desk-hub-in` 的实际尺寸跟得上：对不
- * 上就会出现「卡片明明没压上去，却被推走」，或者反过来，压上去了还留在原地。
- * 样式表那边有一行注释指着这里。INDEX 对应下面那条 `.mishu-desk-index`。
+ * 这几个数字要和 deskStyles.ts 里 `.mishu-desk-hero` 的实际尺寸跟得上：它宽 560，
+ * 顶边钉在 -HUB.h/2（-100），核心部分正好 200 高；对不上就会出现「卡片明明没压上去，
+ * 却被推走」，或者反过来。INDEX 是下面那一行提示：从 100+DECK_GAP 起，高 56。
  */
-export const HUB: Rect = { w: 660, h: 104, dy: 0 }
-/**
- * 索引条：写字区正下方那一条。它和 `HUB` 一起构成「桌子」，大卡不许压在这两块
- * 上面。它钉在视口里、不参与相机变换，所以这里只用来算避让和取景：写字区底面
- * 在 ±52（HUB.h/2），索引条从 52+DECK_GAP 起，自身高 64，中心落在 100。
- */
-export const INDEX: Rect = { w: 1040, h: 64, dy: 100 }
+export const HUB: Rect = { w: 560, h: 200, dy: 0 }
+/** 写字台下面那一行（整理开关、提示、「记过类似的」）。它和 `HUB` 一起构成「桌子」。 */
+export const INDEX: Rect = { w: 560, h: 56, dy: 144 }
 /** 写字区和索引条之间留的缝。 */
 export const DECK_GAP = 16
 /** 整桌（写字区 + 缝 + 索引条）的高度，取景要框住它。 */
@@ -164,7 +162,7 @@ export const overHole = (spot: Slot): boolean => coversDeck(spot, cardSize(spot)
  * 给一张卡找个不压住别人、也不压住正中那一桌的地方：从 `from` 出发按黄金角往外
  * 试，撞到已经有卡的位子就往下一格。找不到就落在最外圈，宁可叠一张也不堆在正中。
  */
-export function freeSpot(from: Spot, taken: Slot[]): Spot {
+export function freeSpot(from: Spot, taken: Slot[], size?: Size): Spot {
   for (let i = 0; i < 160; i += 1) {
     const angle = i * 2.39996
     const radius = i === 0 ? 0 : 120 + 92 * Math.sqrt(i)
@@ -173,6 +171,7 @@ export function freeSpot(from: Spot, taken: Slot[]): Spot {
       y: Math.round(from.y + Math.sin(angle) * radius),
       r: 0,
       big: true,
+      ...size === undefined ? {} : { w: size.w, h: size.h },
     }
     if (spotFree(spot, taken, 24)) return { x: spot.x, y: spot.y, r: 0 }
   }
@@ -212,55 +211,6 @@ export function zoomAt(cam: Cam, at: { x: number; y: number }, scale: number, li
 }
 
 export const ZOOM = { min: 0.28, max: 1.9 }
-
-// ---- 桌面：输入框下方那块，点出来的大卡片贴在这里 ----
-//
-// 和上面那套「世界坐标、以写字区为原点」的墙不是一回事：桌面是写字区下方一块普通
-// 的矩形，坐标从它的左上角算，只往右、往下长。卡片不许拖出左、上、右三边；往下拖
-// 多远，桌面就跟着长多高。尺寸上下限沿用 MIN_CARD / MAX_CARD，和 layout.ts 对得上。
-
-/** 桌面上一张卡片的位置和大小，左上角为原点。 */
-export interface DeskRect { x: number; y: number; w: number; h: number }
-
-/** 刚贴上桌面的大卡片多大：1040 宽的桌面一行并排放得下三张。 */
-export const DESK_CARD: Size = { w: 300, h: 230 }
-
-/** 桌面上的卡片多大：夹在 MIN_CARD / MAX_CARD 之间，也不比桌面还宽。`width` 给 0 表示还没量出来。 */
-export function deskSize(spot: { w?: number; h?: number }, width: number): Size {
-  const widest = width > 0 ? Math.max(MIN_CARD.w, Math.min(MAX_CARD.w, width)) : MAX_CARD.w
-  return {
-    w: Math.round(clampSize(spot.w ?? Math.min(DESK_CARD.w, widest), MIN_CARD.w, widest)),
-    h: Math.round(clampSize(spot.h ?? DESK_CARD.h, MIN_CARD.h, MAX_CARD.h)),
-  }
-}
-
-/** 把卡片收回桌面里：不出左、上、右三边；往下不封顶，桌面会跟着长。`width` 给 0 时不管右边。 */
-export function clampOnDesk(rect: DeskRect, width: number): DeskRect {
-  const right = width > 0 ? Math.max(0, width - rect.w) : Number.POSITIVE_INFINITY
-  return { ...rect, x: Math.round(clampSize(rect.x, 0, right)), y: Math.round(Math.max(0, rect.y)) }
-}
-
-/**
- * 给一张新卡在桌面上找个空位：从左上角开始，先往右、再往下，挨着已有的卡放，
- * 卡与卡之间留 `gap`。候选位置只看「贴着某张卡的右边或下边」这几处，所以几十张
- * 卡也就是几万次比较，不用按像素扫。实在没有就放到最下面一排的开头。
- */
-export function placeOnDesk(size: Size, taken: DeskRect[], width: number, gap = 16): { x: number; y: number } {
-  const room = width > 0 ? width : size.w
-  const xs = [...new Set([0, ...taken.map(rect => rect.x + rect.w + gap)])]
-    .filter(x => x === 0 || x + size.w <= room)
-    .sort((a, b) => a - b)
-  const ys = [...new Set([0, ...taken.map(rect => rect.y + rect.h + gap)])].sort((a, b) => a - b)
-  const clear = (x: number, y: number): boolean => !taken.some(rect =>
-    x < rect.x + rect.w + gap && rect.x < x + size.w + gap
-    && y < rect.y + rect.h + gap && rect.y < y + size.h + gap)
-  for (const y of ys) {
-    for (const x of xs) {
-      if (clear(x, y)) return { x, y }
-    }
-  }
-  return { x: 0, y: taken.reduce((bottom, rect) => Math.max(bottom, rect.y + rect.h + gap), 0) }
-}
 
 /** 本地日历日，用来数「连续记录几天」。 */
 export function dayKey(at: number): string {

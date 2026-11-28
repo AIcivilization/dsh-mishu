@@ -1,6 +1,6 @@
 {
   "name": "dsh-mishu",
-  "version": "0.13.2",
+  "version": "0.14.0",
   "description": "A cross-source secretary for developers and maintainers in DeepSeek Harness: triage GitHub, email and watched pages; manage reminders and quick notes in one local-first workbench. · 面向开发者和维护者的跨来源秘书：统一整理 GitHub、邮件、网页关注、提醒和随手记。",
   "type": "module",
   "main": "lib/index.js",

@@ -22,7 +22,7 @@ const zh = {
   // 捕获区
   capturePlaceholder: '想到什么就记下来…',
   captureSave: '记下来',
-  captureHint: '随手记，不进入待处理；Ctrl / ⌘ + Enter 保存。',
+  captureHint: '随手记，不进入待处理；Enter 记下，Shift + Enter 换行。',
   captureOrganize: '记住后让 AI 整理',
   captureOrganizeOff: '设置里关着「让 AI 整理便签」：打开后这个勾选框才生效，现在便签原文不会离开这台电脑',
   captureEmpty: '先写点什么再记。',
@@ -50,8 +50,13 @@ const zh = {
   clearDesk: '全部拿下',
   unpin: '从桌面拿下',
   tidyDesk: '自动排整齐',
-  deskHowTo: '点一下打开大卡片；按住顶部拖动，拖右下角改大小',
-  dragHint: '按住拖动；点一下或回车打开大卡片；方向键微调',
+  deskHowTo: '卡片按住哪儿都能拖；空白处按住拖是挪桌面；滚轮平移，Ctrl / ⌘ + 滚轮缩放',
+  dragHint: '按住拖到哪儿都行；点一下或回车打开大卡片；方向键微调',
+  /** 写字台上那一句：拆成五段，第 2、4 段加粗。 */
+  heroLine: (notes: number, desk: number): string[] => ['手里有 ', `${notes} 条`, '便签，桌面上贴着 ', `${desk} 张`, '。'],
+  zoomIn: '放大',
+  zoomOut: '缩小',
+  recenter: '回到中间',
   resizeHint: '拖这个角改大小',
   openFull: '打开大卡片',
 
@@ -141,7 +146,7 @@ const en: typeof zh = {
 
   capturePlaceholder: 'Write down whatever comes to mind…',
   captureSave: 'Save',
-  captureHint: 'A quick note stays out of the work queue; Ctrl / ⌘ + Enter saves.',
+  captureHint: 'A quick note stays out of the work queue; Enter saves, Shift + Enter adds a line.',
   captureOrganize: 'Let AI tidy it after saving',
   captureOrganizeOff: 'Off in Settings ("let AI organise notes"): turn it on for this to take effect. Right now no note text leaves this computer',
   captureEmpty: 'Write something first.',
@@ -165,8 +170,12 @@ const en: typeof zh = {
   clearDesk: 'Clear the desk',
   unpin: 'Take off the desk',
   tidyDesk: 'Tidy up',
-  deskHowTo: 'click a card to open it; drag it by its top; drag the bottom-right corner to resize',
-  dragHint: 'Drag to move; click or Enter to open; arrow keys nudge',
+  deskHowTo: 'drag a card from anywhere; drag empty space to move the desk; scroll to pan, Ctrl / ⌘ + scroll to zoom',
+  dragHint: 'Drag it anywhere; click or Enter to open; arrow keys nudge',
+  heroLine: (notes: number, desk: number): string[] => ['', `${notes} notes`, ' in hand, ', `${desk}`, ' on the desk.'],
+  zoomIn: 'Zoom in',
+  zoomOut: 'Zoom out',
+  recenter: 'Back to the middle',
   resizeHint: 'Drag this corner to resize',
   openFull: 'Open',
 

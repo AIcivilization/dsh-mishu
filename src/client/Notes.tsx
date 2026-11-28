@@ -1,11 +1,8 @@
 /**
- * 随手贴：中央快速输入；每记一条，输入框上方就多一张小卡片。小卡片只露标题，点它
- * 才把这一条贴成大卡片放到桌面上（输入框下方）。那一排小卡片像 Mac 的程序坞：一样大
- * 的竖牌排成一行，鼠标移上去，那一张原地放大一倍、露出更多标题，旁边几张也跟着微微鼓起。桌面上的大卡片按住顶部能随手拖着
- * 走、拖右下角能改大小，位置存在 Host 里；点一下这张随手贴，就打开可操作的大卡片
- * （编辑、分类、提醒、归档、投递到对话都在那里）。
- * 在这一页录入的新便签，除了多一张小卡片，也直接贴到桌面上（叠在最上面、自动找空位）；
- * 不想看了点 × 或再点一下小卡片就拿下来。
+ * 随手贴：一张可以拖着走的大桌面（无限画布），正中是写字台 —— 日期、一句话、一排邮票似的
+ * 小卡片、输入框。每记一条就多一张小卡片，同时贴一张中卡片到桌面上；点小卡片可以把它贴上
+ * 去或拿下来。中卡片按住哪儿都能拖，空白处按住拖是挪整张桌面，滚轮平移、Ctrl/⌘+滚轮缩放；
+ * 点一下中卡片，打开能编辑、设提醒、归档、投递的大卡片。摆位存在 Host（/note-layout）。
  * 相似便签只提示、不合并；保存只提交真正改过的字段，避免把自动分类锁成手动分类。
  */
 
@@ -17,8 +14,8 @@ import { NOTES_TEXT, NOTE_CATEGORY_KEYS } from './notes-text.ts'
 import { settingsApi } from './api.ts'
 import type { UiLang } from './text.ts'
 import {
-  DESK_CARD, MIN_CARD, clampOnDesk, computeStreak, dayKey, deskSize, indexTilt, placeOnDesk, reducedMotion, toneOf,
-  type DeskRect,
+  HUB, MID, ZOOM, buried, computeStreak, dayKey, freeSpot, indexTilt, overHole, reducedMotion, toneOf, zoomAt,
+  type Cam, type Slot,
 } from './noteWall.ts'
 import { MAX_PINNED, type NoteLayout } from '../core/notes/layout.ts'
 
@@ -161,39 +158,29 @@ const sameSet = (a: string[], b: string[]): boolean =>
   a.length === b.length && a.every((id, index) => id === b[index])
 
 /**
- * 桌面上的一张大卡片：x/y 是它左上角离桌面左上角多远，w/h 是它现在的大小。
- * 刚贴上、还没摆过的只有 id，等量出桌面多宽再给它找个空位。
+ * 桌面上的一张中卡片：x/y 是它中心在世界坐标里的位置（原点 = 正中那张写字台），r 是倾角。
+ * 刚贴上、还没摆过的只有 id，由找空位那段从写字台往外绕着给它找个地方。
  */
-interface Pin { id: string; x?: number; y?: number; w?: number; h?: number }
-
-/** 一次拖动或拉角：按下时记下起点，松手才把结果写回去。 */
-interface Gesture {
-  id: string
-  mode: 'move' | 'size'
-  pointer: number
-  px: number
-  py: number
-  start: DeskRect
-  moved: boolean
-}
+interface Pin { id: string; x?: number; y?: number; r?: number }
 
 const PIN_MAX = MAX_PINNED
 
+/** 一张中卡片占的地方，拿去和别的卡、和写字台比有没有压住。 */
+const slotOf = (spot: { x: number; y: number; r?: number }): Slot =>
+  ({ x: spot.x, y: spot.y, r: spot.r ?? 0, big: true, w: MID.w, h: MID.h })
+
+/** 每张卡自己的一点歪：按 id 定，±3 度以内，同一张每次一样。 */
+const tiltOf = (id: string): number => Math.round(indexTilt(id) * 15) / 10
+
 /**
- * Host 那份摆位（layout.ts）存的是中心点，这一页按左上角摆，进出各换算一次。
- * 算出来是负数的，是早先那面「以写字区为原点」的墙留下的坐标，放到这张桌面上没
- * 意义：当成没摆过，重新找个空位，大小照旧。
+ * Host 那份摆位（layout.ts）存的就是世界坐标里的中心点，原样读回来。中心整个埋在写字台
+ * 底下的（比如上一版「桌面左上角为原点」留下的坐标）当成没摆过，重新找个空位。
  */
 function fromLayout(layout: NoteLayout): Pin[] {
   return layout.pinned.map((id): Pin => {
     const spot = layout.spots[id]
-    if (spot === undefined) return { id }
-    const w = spot.w ?? DESK_CARD.w
-    const h = spot.h ?? DESK_CARD.h
-    const x = Math.round(spot.x - w / 2)
-    const y = Math.round(spot.y - h / 2)
-    if (x < 0 || y < 0) return { id, w: spot.w, h: spot.h }
-    return { id, x, y, w, h }
+    if (spot === undefined || buried(slotOf(spot))) return { id }
+    return { id, x: spot.x, y: spot.y, r: spot.r }
   })
 }
 
@@ -202,22 +189,18 @@ function toLayout(pins: Pin[]): NoteLayout {
   for (const pin of pins.slice(-PIN_MAX)) {
     layout.pinned.push(pin.id)
     if (pin.x === undefined || pin.y === undefined) continue
-    const size = deskSize(pin, 0)
-    layout.spots[pin.id] = {
-      x: Math.round(pin.x + size.w / 2),
-      y: Math.round(pin.y + size.h / 2),
-      r: indexTilt(pin.id) / 2,
-      w: size.w,
-      h: size.h,
-    }
+    layout.spots[pin.id] = { x: Math.round(pin.x), y: Math.round(pin.y), r: pin.r ?? tiltOf(pin.id), w: MID.w, h: MID.h }
   }
   return layout
 }
 
-/** 方向键微调：一下 16 像素，按着 Shift 一下 64。 */
+/** 方向键微调：一下 16，按着 Shift 一下 64（世界坐标）。 */
 const NUDGE: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
 }
+
+/** 写字台的中心落在视口的哪儿：上面有档位和搜索那一条，所以比正中略低一点。 */
+const HERO_SHIFT = 36
 
 // ── 页面 ────────────────────────────────────────────────────
 
@@ -258,19 +241,17 @@ export function MishuNotes({ lang, locale, openChat }: {
   const [pinned, setPinned] = useState<Pin[]>([])
   const [layoutReady, setLayoutReady] = useState(false)
   const pinnedIds = useMemo(() => new Set(pinned.map(pin => pin.id)), [pinned])
-  // 拖动、拉角的这一会儿只改 live，松手才写回 pinned：不然每挪一像素都要存一次。
-  const [live, setLive] = useState<Pin | undefined>()
-  const liveRef = useRef<Pin | undefined>(undefined)
-  const showLive = (pin: Pin | undefined) => {
-    liveRef.current = pin
-    setLive(pin)
-  }
-  const gesture = useRef<Gesture | undefined>(undefined)
-  // 刚拖完、拉完的那一下松手也会算一次点击：记下时间，紧跟着的那次点击不打开大卡片。
+  // 正拿在手里的那张。拖的这一会儿直接改它的 left/top，松手才写回 pinned：不然每挪一像素
+  // 都要重画一遍、存一次。
+  const [dragging, setDragging] = useState<string | undefined>()
+  // 刚拖完的那一下松手也会算一次点击：记下时间，紧跟着的那次点击不打开大卡片。
   const droppedAt = useRef(0)
-  // 桌面有多宽：卡片不许拖出右边，新卡也按这个宽度找空位。
-  const boardRef = useRef<HTMLDivElement | null>(null)
-  const [deskW, setDeskW] = useState(0)
+  // 相机：世界坐标原点（写字台）被搬到视口的 (x, y)，缩放 s。直接改 DOM，不走 React。
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  const worldRef = useRef<HTMLDivElement | null>(null)
+  const cam = useRef<Cam>({ x: 0, y: 0, s: 1 })
+  const camFrame = useRef<number | undefined>(undefined)
+  const inputRef = useRef<HTMLTextAreaElement | null>(null)
   // 程序坞：鼠标停在哪张小卡片上，就在它原地浮起一张放大的，露出完整标题。
   // 放大的那张画在 dock 这一层（不在会滚动、会裁边的那排里），所以不会被切掉。
   const dockRef = useRef<HTMLDivElement | null>(null)
@@ -280,7 +261,7 @@ export function MishuNotes({ lang, locale, openChat }: {
   const dockFrame = useRef<number | undefined>(undefined)
   // 放大的是哪一张：鼠标每动一下都要比一次，用 ref 免得等 React 重画。
   const lensId = useRef<string | undefined>(undefined)
-  // 刚点出来的那一张：摆好位置之后滚到看得见的地方。
+  // 刚贴上去的那一张：摆好位置之后，相机挪过去让它看得见。
   const justPinned = useRef<string | undefined>(undefined)
   // 刚记下的那一条：它的小卡片亮一下，让人知道「多了这一张」。
   const [fresh, setFresh] = useState<string | undefined>()
@@ -673,7 +654,7 @@ export function MishuNotes({ lang, locale, openChat }: {
     ? t.searchEmpty(query.trim())
     : view === 'live' ? t.emptyLive : view === 'archived' ? t.emptyArchived : t.emptyTrash
 
-  /** 桌面上该露出来的大卡：只认当前这一档里有的（搜索时也照样贴着，不跟着筛）。 */
+  /** 桌面上该露出来的中卡片：只认当前这一档里有的（搜索时也照样贴着，不跟着筛）。 */
   const onDesk = useMemo(() => {
     const pool = new Map<string, NoteView>()
     for (const note of notes) pool.set(note.id, note)
@@ -686,7 +667,7 @@ export function MishuNotes({ lang, locale, openChat }: {
     return out
   }, [pinned, notes, found])
 
-  // ── 桌面摆位：读、存、量宽度、给新卡找位子 ──────────────────────────
+  // ── 桌面摆位：读、存 ────────────────────────────────────────
 
   const lastSaved = useRef('')
   const pendingSave = useRef<{ lang: UiLang; layout: NoteLayout } | undefined>(undefined)
@@ -704,7 +685,7 @@ export function MishuNotes({ lang, locale, openChat }: {
       }
       const loaded = fromLayout(result.layout)
       lastSaved.current = JSON.stringify(toLayout(loaded))
-      // 读回来之前就点了的那几张也别丢：接在后面，叠在上面。
+      // 读回来之前就贴上去的那几张也别丢：接在后面，叠在上面。
       setPinned((current) => {
         const ids = new Set(loaded.map(pin => pin.id))
         return [...loaded, ...current.filter(pin => !ids.has(pin.id))].slice(-PIN_MAX)
@@ -738,41 +719,160 @@ export function MishuNotes({ lang, locale, openChat }: {
     if (pending !== undefined) void post('/note-layout', { lang: pending.lang, set: true, layout: pending.layout })
   }, [])
 
-  useEffect(() => {
-    const el = boardRef.current
-    if (el === null) return
-    const measure = () => setDeskW(Math.floor(el.clientWidth))
-    measure()
-    if (typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', measure)
-      return () => window.removeEventListener('resize', measure)
+  // ── 相机：平移、缩放、回到中间 ─────────────────────────────────
+
+  const applyCam = () => {
+    const c = cam.current
+    const world = worldRef.current
+    const stage = stageRef.current
+    if (world !== null) world.style.transform = `translate3d(${c.x}px, ${c.y}px, 0) scale(${c.s})`
+    if (stage !== null) {
+      // 桌面上那层点阵跟着一起走，挪桌面时才看得出「桌面在动」。
+      stage.style.setProperty('--grid-x', `${c.x}px`)
+      stage.style.setProperty('--grid-y', `${c.y}px`)
+      stage.style.setProperty('--grid-size', `${28 * c.s}px`)
     }
-    const observer = new ResizeObserver(measure)
+  }
+
+  /** 换机位。`animate` 时缓出 0.32 秒；拖、滚轮这种跟手的就直接到。 */
+  const setCam = (next: Cam, animate = false) => {
+    if (camFrame.current !== undefined) cancelAnimationFrame(camFrame.current)
+    camFrame.current = undefined
+    if (!animate || reducedMotion()) {
+      cam.current = next
+      applyCam()
+      return
+    }
+    const from = { ...cam.current }
+    const started = performance.now()
+    const step = (now: number) => {
+      const k = Math.min(1, (now - started) / 320)
+      const e = 1 - (1 - k) ** 3
+      cam.current = { x: from.x + (next.x - from.x) * e, y: from.y + (next.y - from.y) * e, s: from.s + (next.s - from.s) * e }
+      applyCam()
+      camFrame.current = k < 1 ? requestAnimationFrame(step) : undefined
+    }
+    camFrame.current = requestAnimationFrame(step)
+  }
+  useEffect(() => () => { if (camFrame.current !== undefined) cancelAnimationFrame(camFrame.current) }, [])
+
+  const stageBox = () => {
+    const el = stageRef.current
+    return el === null ? { w: 1000, h: 700 } : { w: el.clientWidth, h: el.clientHeight }
+  }
+  /** 回到中间：写字台居中；窗口窄就整体缩小一点，让写字台整个露出来。 */
+  const homeCam = (): Cam => {
+    const { w, h } = stageBox()
+    const s = Math.max(0.45, Math.min(1, (w - 48) / 620))
+    return { x: Math.round(w / 2), y: Math.round(h / 2 + 10 - HERO_SHIFT * s), s }
+  }
+
+  useLayoutEffect(() => {
+    setCam(homeCam())
+    const el = stageRef.current
+    if (el === null || typeof ResizeObserver === 'undefined') return
+    // 窗口变宽变窄时，桌面跟着平移一半，写字台还在正中。
+    let last = el.clientWidth
+    const observer = new ResizeObserver(() => {
+      const delta = el.clientWidth - last
+      last = el.clientWidth
+      if (delta !== 0) setCam({ ...cam.current, x: cam.current.x + delta / 2 })
+    })
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
 
-  // 没摆过的卡（刚点出来的、点过「自动排整齐」的）在这里找空位：从左上往右、往下挨着放。
+  const zoomBy = (factor: number) => {
+    const { w, h } = stageBox()
+    setCam(zoomAt(cam.current, { x: w / 2, y: h / 2 }, factor, ZOOM), true)
+  }
+
+  // 滚轮平移桌面，Ctrl/⌘ + 滚轮（触控板捏合也是这个）以鼠标为中心缩放。
   useEffect(() => {
-    if (deskW <= 0) return
+    const el = stageRef.current
+    if (el === null) return
+    const onWheel = (event: WheelEvent) => {
+      const area = (event.target as HTMLElement).closest('textarea')
+      if (area !== null && area.scrollHeight > area.clientHeight) return
+      event.preventDefault()
+      const box = el.getBoundingClientRect()
+      if (event.ctrlKey || event.metaKey) {
+        setCam(zoomAt(cam.current, { x: event.clientX - box.left, y: event.clientY - box.top }, Math.exp(-event.deltaY * 0.01), ZOOM))
+        return
+      }
+      setCam({ ...cam.current, x: cam.current.x - event.deltaX, y: cam.current.y - event.deltaY })
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
+
+  /** 空白处按住拖：挪整张桌面，松手带一点惯性。 */
+  const onStageDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    const stage = event.currentTarget
+    const startX = event.clientX
+    const startY = event.clientY
+    const base = { ...cam.current }
+    let lastX = startX
+    let lastY = startY
+    let lastT = performance.now()
+    let vx = 0
+    let vy = 0
+    let moved = false
+    if (camFrame.current !== undefined) cancelAnimationFrame(camFrame.current)
+    camFrame.current = undefined
+    stage.classList.add('is-panning')
+    const onMove = (move: PointerEvent) => {
+      if (move.pointerId !== event.pointerId) return
+      if (!moved && Math.hypot(move.clientX - startX, move.clientY - startY) > 4) moved = true
+      const now = performance.now()
+      const dt = Math.max(now - lastT, 1)
+      vx = (move.clientX - lastX) / dt
+      vy = (move.clientY - lastY) / dt
+      lastX = move.clientX
+      lastY = move.clientY
+      lastT = now
+      setCam({ x: base.x + move.clientX - startX, y: base.y + move.clientY - startY, s: base.s })
+    }
+    const onUp = (up: PointerEvent) => {
+      if (up.pointerId !== event.pointerId) return
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      stage.classList.remove('is-panning')
+      if (moved && performance.now() - lastT < 80) setCam({ ...cam.current, x: cam.current.x + vx * 160, y: cam.current.y + vy * 160 }, true)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+  }
+
+  // ── 中卡片：摆位、拖动 ──────────────────────────────────────
+
+  /** 除了这一张，桌面上已经占着的地方。 */
+  const takenExcept = (id?: string): Slot[] => onDesk
+    .filter(item => item.note.id !== id && item.pin.x !== undefined && item.pin.y !== undefined)
+    .map(item => slotOf({ x: item.pin.x!, y: item.pin.y! }))
+
+  // 没摆过的卡（刚贴上的、点过「自动排整齐」的）在这里找空位：从写字台往外绕着找，不压别的卡。
+  useEffect(() => {
     const showing = new Set(onDesk.map(item => item.note.id))
     if (!pinned.some(pin => showing.has(pin.id) && (pin.x === undefined || pin.y === undefined))) return
     setPinned((list) => {
-      const taken: DeskRect[] = []
+      const taken: Slot[] = []
       for (const pin of list) {
-        if (!showing.has(pin.id) || pin.x === undefined || pin.y === undefined) continue
-        taken.push(clampOnDesk({ x: pin.x, y: pin.y, ...deskSize(pin, deskW) }, deskW))
+        if (showing.has(pin.id) && pin.x !== undefined && pin.y !== undefined) taken.push(slotOf({ x: pin.x, y: pin.y }))
       }
       return list.map((pin) => {
         if (!showing.has(pin.id) || (pin.x !== undefined && pin.y !== undefined)) return pin
-        const size = deskSize(pin, deskW)
-        const at = placeOnDesk(size, taken, deskW)
-        taken.push({ ...at, ...size })
-        return { ...pin, ...at, ...size }
+        const at = freeSpot({ x: 0, y: 0, r: 0 }, taken, MID)
+        taken.push(slotOf(at))
+        return { ...pin, x: at.x, y: at.y, r: pin.r ?? tiltOf(pin.id) }
       })
     })
-  }, [pinned, onDesk, deskW])
+  }, [pinned, onDesk])
 
+  // 刚贴上的那张落在屏幕外面时，相机带过去，让人看到它去了哪儿。
   useEffect(() => {
     const id = justPinned.current
     if (id === undefined) return
@@ -781,85 +881,86 @@ export function MishuNotes({ lang, locale, openChat }: {
       justPinned.current = undefined
       return
     }
-    if (pin.x === undefined) return
+    if (pin.x === undefined || pin.y === undefined) return
     justPinned.current = undefined
-    const el = boardRef.current?.querySelector<HTMLElement>(`[data-pin="${CSS.escape(id)}"]`)
-    el?.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' })
+    const { w, h } = stageBox()
+    const c = cam.current
+    const margin = 60
+    const left = c.x + c.s * (pin.x - MID.w / 2)
+    const right = c.x + c.s * (pin.x + MID.w / 2)
+    const top = c.y + c.s * (pin.y - MID.h / 2)
+    const bottom = c.y + c.s * (pin.y + MID.h / 2)
+    const dx = left < margin ? margin - left : right > w - margin ? w - margin - right : 0
+    const dy = top < margin + 40 ? margin + 40 - top : bottom > h - margin ? h - margin - bottom : 0
+    if (dx !== 0 || dy !== 0) setCam({ ...c, x: c.x + dx, y: c.y + dy }, true)
   }, [pinned])
 
-  /** 这张卡现在在哪、多大：正拖着的用拖动中的那份，其余按存下的，都收回桌面里。 */
-  const rectOf = (pin: Pin): DeskRect | undefined => {
-    const at = live !== undefined && live.id === pin.id ? live : pin
-    if (at.x === undefined || at.y === undefined) return undefined
-    return clampOnDesk({ x: at.x, y: at.y, ...deskSize(at, deskW) }, deskW)
-  }
-  /** 桌面多高：最下面那张的底边再留一点；往下拖多远，桌面就跟着长多高。 */
-  const deskH = onDesk.reduce((bottom, item) => {
-    const rect = rectOf(item.pin)
-    return rect === undefined ? bottom : Math.max(bottom, rect.y + rect.h + 24)
-  }, 0)
-
-  const beginGesture = (event: ReactPointerEvent<HTMLElement>, id: string, rect: DeskRect, mode: Gesture['mode']) => {
-    if (event.button !== 0 || gesture.current !== undefined) return
-    // 按在按钮上就是按按钮，不是拖卡。
-    if (mode === 'move' && (event.target as HTMLElement).closest('button') !== null) return
-    event.preventDefault()
+  /** 按住中卡片任何地方都能拖；挪不到 4 像素算点击，打开大卡片。 */
+  const onPinDown = (event: ReactPointerEvent<HTMLDivElement>, id: string, pin: Pin) => {
+    if (event.button !== 0 || pin.x === undefined || pin.y === undefined) return
+    // 按在按钮上就是按按钮，不是拖卡；也不挪桌面。
     event.stopPropagation()
-    event.currentTarget.setPointerCapture(event.pointerId)
-    gesture.current = { id, mode, pointer: event.pointerId, px: event.clientX, py: event.clientY, start: rect, moved: false }
+    if ((event.target as HTMLElement).closest('button') !== null) return
+    const node = event.currentTarget
+    const startX = event.clientX
+    const startY = event.clientY
+    const origin = { x: pin.x, y: pin.y }
+    const scale = cam.current.s
+    let at = origin
+    let moved = false
     raise(id)
-  }
-
-  const moveGesture = (event: ReactPointerEvent<HTMLElement>) => {
-    const g = gesture.current
-    if (g === undefined || g.pointer !== event.pointerId) return
-    const dx = event.clientX - g.px
-    const dy = event.clientY - g.py
-    // 手抖的几个像素不算拖：不然双击展开编辑时卡片会跟着蹭一下。
-    if (!g.moved && Math.abs(dx) + Math.abs(dy) < 4) return
-    g.moved = true
-    if (g.mode === 'move') {
-      showLive({ id: g.id, ...clampOnDesk({ ...g.start, x: g.start.x + dx, y: g.start.y + dy }, deskW) })
-      return
+    const onMove = (move: PointerEvent) => {
+      if (move.pointerId !== event.pointerId) return
+      const dx = (move.clientX - startX) / scale
+      const dy = (move.clientY - startY) / scale
+      if (!moved && Math.hypot(dx, dy) < 4) return
+      if (!moved) {
+        moved = true
+        setDragging(id)
+      }
+      at = { x: origin.x + dx, y: origin.y + dy }
+      node.style.left = `${at.x}px`
+      node.style.top = `${at.y}px`
     }
-    // 往右拉不许拉出桌面右边。
-    const room = Math.max(MIN_CARD.w, deskW - g.start.x)
-    const size = deskSize({ w: Math.min(g.start.w + dx, room), h: g.start.h + dy }, deskW)
-    showLive({ id: g.id, x: g.start.x, y: g.start.y, ...size })
+    const onUp = (up: PointerEvent) => {
+      if (up.pointerId !== event.pointerId) return
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      if (!moved) return
+      droppedAt.current = Date.now()
+      setDragging(undefined)
+      // 落在写字台上的就让开，免得盖住输入框；落在别处的就留在那儿，哪怕和别的卡叠着。
+      const spot = overHole(slotOf(at)) ? freeSpot({ ...at, r: 0 }, takenExcept(id), MID) : at
+      setPinned(list => list.map(item => (item.id === id ? { ...item, x: Math.round(spot.x), y: Math.round(spot.y) } : item)))
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
   }
 
-  const endGesture = (event: ReactPointerEvent<HTMLElement>) => {
-    const g = gesture.current
-    if (g === undefined || g.pointer !== event.pointerId) return
-    gesture.current = undefined
-    const done = liveRef.current
-    showLive(undefined)
-    if (g.moved) droppedAt.current = Date.now()
-    if (!g.moved || done === undefined || done.id !== g.id) return
-    setPinned(list => list.map(pin => (pin.id === done.id ? { ...done } : pin)))
-  }
-
-  /** 卡片顶部拿到焦点时：方向键挪、回车展开编辑。 */
-  const nudge = (event: ReactKeyboardEvent<HTMLElement>, note: NoteView, rect: DeskRect) => {
-    // 焦点在里面的按钮上时，回车是按按钮。
+  /** 中卡片拿到焦点时：方向键挪、回车打开大卡片。 */
+  const nudge = (event: ReactKeyboardEvent<HTMLElement>, note: NoteView, pin: Pin) => {
     if (event.target !== event.currentTarget) return
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
       pick(note)
       return
     }
     const dir = NUDGE[event.key]
-    if (dir === undefined) return
+    if (dir === undefined || pin.x === undefined || pin.y === undefined) return
     event.preventDefault()
     const step = event.shiftKey ? 64 : 16
-    const next = clampOnDesk({ ...rect, x: rect.x + dir[0] * step, y: rect.y + dir[1] * step }, deskW)
-    setPinned(list => list.map(pin => (pin.id === note.id ? { ...pin, ...next } : pin)))
+    const x = pin.x + dir[0] * step
+    const y = pin.y + dir[1] * step
+    setPinned(list => list.map(item => (item.id === note.id ? { ...item, x, y } : item)))
   }
 
+  /** 自动排整齐：只清掉位置，由找空位那段从写字台往外重新排一圈，再回到中间。 */
   const tidyDesk = () => {
     const ids = new Set(onDesk.map(item => item.note.id))
-    // 只清掉位置、留着大小：下一轮由找空位的那段重新排。
-    setPinned(list => list.map(pin => (ids.has(pin.id) ? { id: pin.id, w: pin.w, h: pin.h } : pin)))
+    setPinned(list => list.map(pin => (ids.has(pin.id) ? { id: pin.id, r: pin.r } : pin)))
+    setCam(homeCam(), true)
   }
 
   /**
@@ -871,14 +972,14 @@ export function MishuNotes({ lang, locale, openChat }: {
     if (box === null) return
     for (const el of box.querySelectorAll<HTMLElement>('[data-chip]')) {
       if (x === undefined || y === undefined || reducedMotion()) {
-        el.style.removeProperty('--s')
+        el.style.removeProperty('--mag')
         continue
       }
       const r = el.getBoundingClientRect()
       const d = Math.hypot(r.left + r.width / 2 - x, (r.top + r.height / 2 - y) * 2.5)
       const grow = Math.max(0, 1 - d / 160)
-      if (grow === 0) el.style.removeProperty('--s')
-      else el.style.setProperty('--s', (1 + 0.1 * grow).toFixed(3))
+      if (grow === 0) el.style.removeProperty('--mag')
+      else el.style.setProperty('--mag', (1 + 0.1 * grow).toFixed(3))
     }
   }
   const onDockMove = (event: ReactPointerEvent<HTMLElement>) => {
@@ -916,6 +1017,8 @@ export function MishuNotes({ lang, locale, openChat }: {
       if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
       if (el.scrollWidth <= el.clientWidth + 1) return
       event.preventDefault()
+      // 这一下滚的是这一排，不是整张桌面。
+      event.stopPropagation()
       el.scrollLeft += event.deltaY
     }
     el.addEventListener('wheel', onWheel, { passive: false })
@@ -928,8 +1031,10 @@ export function MishuNotes({ lang, locale, openChat }: {
     if (dock === null) return
     const box = dock.getBoundingClientRect()
     const r = el.getBoundingClientRect()
+    // 写字台在相机里，屏幕上量到的是缩放过的像素；放大镜摆在写字台自己的坐标里，要除回去。
+    const k = dock.offsetWidth > 0 ? box.width / dock.offsetWidth : 1
     lensId.current = id
-    setLens({ id, cx: r.left - box.left + r.width / 2, cy: r.top - box.top + r.height / 2 })
+    setLens({ id, cx: (r.left - box.left + r.width / 2) / k, cy: (r.top - box.top + r.height / 2) / k })
   }
   const hideLens = (id: string) => {
     if (lensId.current === id) lensId.current = undefined
@@ -947,7 +1052,7 @@ export function MishuNotes({ lang, locale, openChat }: {
     el.style.top = `${Math.round(lens.cy)}px`
   }, [lens])
 
-  /** 输入框上方的小卡片：一条便签一张一样大的竖牌，只露几个字；鼠标移上去放大一倍，点它贴到桌面上，再点拿下来。 */
+  /** 输入框上方的小卡片：一条便签一张邮票（34×43），只露标题第一个字；鼠标移上去放大一倍，点它贴到桌面上，再点拿下来。 */
   const chip = (note: NoteView, index: number) => {
     const on = pinnedIds.has(note.id)
     const title = headingOf(note, t.noTitle)
@@ -968,8 +1073,7 @@ export function MishuNotes({ lang, locale, openChat }: {
         onBlur={() => hideLens(note.id)}
         onClick={() => togglePin(note.id)}
       >
-        <span className="mishu-desk-chip-band" aria-hidden="true" />
-        <span className="mishu-desk-chip-name">{title}</span>
+        <span className="mishu-desk-chip-char" aria-hidden="true">{Array.from(title.trim())[0] ?? '·'}</span>
       </button>
     )
   }
@@ -985,191 +1089,180 @@ export function MishuNotes({ lang, locale, openChat }: {
       aria-hidden="true"
       style={{ left: lens?.cx ?? 0, top: lens?.cy ?? 0 }}
     >
-      <span className="mishu-desk-chip-band" />
       <span className="mishu-desk-lens-cat">{categoryName(lensNote.category)}</span>
       <span className="mishu-desk-lens-name">{headingOf(lensNote, t.noTitle)}</span>
       {pinnedIds.has(lensNote.id) ? <span className="mishu-desk-lens-on">{t.chipOnDesk}</span> : null}
     </div>
   )
 
-  /** 贴在桌面上的大卡：完整正文都在；按住顶部拖着走，拖右下角改大小，想改字再「展开编辑」。 */
+  /** 桌面上的中卡片：一张即时贴。按住哪儿都能拖，点一下打开能编辑的大卡片。 */
   const pinCard = ({ note, pin, z }: { note: NoteView; pin: Pin; z: number }) => {
-    const rect = rectOf(pin)
-    if (rect === undefined) return null
-    const moving = live !== undefined && live.id === note.id
+    if (pin.x === undefined || pin.y === undefined) return null
     const title = headingOf(note, t.noTitle)
     const body = note.text.trim() === title.trim() ? '' : note.text.trim()
+    const moving = dragging === note.id
     return (
-      <article
+      <div
         key={note.id}
-        className={`mishu-desk-pin tone-${toneOf(note.category)}`}
+        className="mishu-desk-node"
         data-pin={note.id}
-        data-open={openId === note.id ? '1' : undefined}
         data-moving={moving ? '1' : undefined}
-        style={{
-          left: rect.x,
-          top: rect.y,
-          width: rect.w,
-          height: rect.h,
-          zIndex: moving ? 999 : z + 1,
-          ['--tilt' as string]: `${indexTilt(note.id) / 2}deg`,
-        }}
-        aria-label={title}
-        onPointerDown={() => raise(note.id)}
-        onClick={(event) => {
-          // 点一下随手贴 = 打开可操作的大卡片。按钮、拉手、刚拖完的那一下、正在选字的那一下都不算。
-          if ((event.target as HTMLElement).closest('button, .mishu-desk-pin-grip') !== null) return
-          if (Date.now() - droppedAt.current < 260) return
-          const picked = window.getSelection()
-          if (picked !== null && !picked.isCollapsed && event.currentTarget.contains(picked.anchorNode)) return
-          if (openId !== note.id) pick(note)
-        }}
+        data-open={openId === note.id ? '1' : undefined}
+        style={{ left: pin.x, top: pin.y, zIndex: moving ? 999 : z + 1, ['--r' as string]: `${pin.r ?? tiltOf(note.id)}deg` }}
+        onPointerDown={(event) => onPinDown(event, note.id, pin)}
       >
-        <header
-          className="mishu-desk-pin-head"
+        <article
+          className={`mishu-desk-pin tone-${toneOf(note.category)}`}
+          role="button"
           tabIndex={0}
-          title={t.dragHint}
           aria-label={`${title} · ${t.dragHint}`}
-          onPointerDown={(event) => beginGesture(event, note.id, rect, 'move')}
-          onPointerMove={moveGesture}
-          onPointerUp={endGesture}
-          onPointerCancel={endGesture}
-          onKeyDown={(event) => nudge(event, note, rect)}
+          onClick={(event) => {
+            if ((event.target as HTMLElement).closest('button') !== null) return
+            if (Date.now() - droppedAt.current < 260) return
+            if (openId !== note.id) pick(note)
+          }}
+          onKeyDown={(event) => nudge(event, note, pin)}
         >
-          <span className="mishu-desk-pin-cat" title={sourceName(note)}>{categoryName(note.category)}</span>
-          <span className="mishu-desk-pin-when">{note.when}</span>
-          {note.aiBadge ? <span className="mishu-desk-ai" title={note.aiStale ? t.aiStaleTitle : t.aiBadgeTitle}>AI</span> : null}
-          <button type="button" className="mishu-desk-pin-x" aria-label={t.unpin} title={t.unpin} onClick={() => unpin(note.id)}>×</button>
-        </header>
-        <h3 className="mishu-desk-pin-title">{title}</h3>
-        {body === '' ? null : <p className="mishu-desk-pin-text">{body}</p>}
-        {note.aiTodos.length === 0 ? null : <div className="mishu-desk-pin-meta">{t.todoCount(note.aiTodos.length)}</div>}
-        <footer className="mishu-desk-pin-foot">
-          <span>{note.dueDay === null ? '' : t.dueOn(note.dueDay)}</span>
-          <button type="button" className="mishu-btn mishu-btn-quiet" onClick={() => pick(note)}>{t.openFull}</button>
-        </footer>
-        <span
-          className="mishu-desk-pin-grip"
-          aria-hidden="true"
-          title={t.resizeHint}
-          onPointerDown={(event) => beginGesture(event, note.id, rect, 'size')}
-          onPointerMove={moveGesture}
-          onPointerUp={endGesture}
-          onPointerCancel={endGesture}
-        />
-      </article>
+          <header className="mishu-desk-pin-head">
+            <span className="mishu-desk-pin-cat" title={sourceName(note)}>{categoryName(note.category)}</span>
+            {note.aiBadge ? <span className="mishu-desk-ai" title={note.aiStale ? t.aiStaleTitle : t.aiBadgeTitle}>AI</span> : null}
+            <button type="button" className="mishu-desk-pin-x" aria-label={t.unpin} title={t.unpin} onClick={() => unpin(note.id)}>×</button>
+          </header>
+          <h3 className="mishu-desk-pin-title">{title}</h3>
+          {body === '' ? null : <p className="mishu-desk-pin-text">{body}</p>}
+          <footer className="mishu-desk-pin-foot">
+            <span className="mishu-desk-pin-when">{note.when}</span>
+            {note.aiTodos.length === 0 ? null : <span>{t.todoCount(note.aiTodos.length)}</span>}
+            {note.dueDay === null ? null : <span className="mishu-desk-pin-due">{t.dueOn(note.dueDay)}</span>}
+          </footer>
+        </article>
+      </div>
     )
   }
 
+  // 输入框一行起，写多了往下长，最多五行左右，再多就在框里滚。
+  useLayoutEffect(() => {
+    const el = inputRef.current
+    if (el === null) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 24), 120)}px`
+  }, [draft])
+
+  const heroLine = t.heroLine(counts?.live ?? (view === 'live' ? notes.length : 0), onDesk.length)
+
   return (
     <div className="mishu-desk" data-mishu-notes="">
-      <div
-        className="mishu-desk-stage"
-        role="presentation"
-      >
-        <main className="mishu-desk-content">
-          <div className="mishu-desk-hub" data-hub="1">
-            <div className="mishu-desk-hub-in">
-              <div className="mishu-desk-hub-line">
-                <span className="mishu-desk-hub-day">
-                  {captureDate}{streak > 0 ? ` · ${t.streakDays(streak)}` : ''}
-                </span>
-                <span className="mishu-desk-hub-hint">{shown.length === 0 ? '' : t.chipsHint}</span>
+      <div className="mishu-desk-stage" ref={stageRef} role="presentation" onPointerDown={onStageDown}>
+        <div className="mishu-desk-world" ref={worldRef}>
+          {/* 写字台：世界坐标原点。按在它上面不挪桌面。 */}
+          <section className="mishu-desk-hero" data-hub="1" aria-label={t.title} onPointerDown={(event) => event.stopPropagation()}>
+            <p className="mishu-desk-hero-date">{captureDate}{streak > 0 ? ` · ${t.streakDays(streak)}` : ''}</p>
+            <h2 className="mishu-desk-hero-line">
+              {heroLine[0]}<b>{heroLine[1]}</b>{heroLine[2]}<b>{heroLine[3]}</b>{heroLine[4]}
+            </h2>
+            {/* 一条便签一张邮票；点了贴到桌面上，再点拿下来。 */}
+            <div className="mishu-desk-dock" ref={dockRef} onPointerMove={onDockMove} onPointerLeave={onDockLeave}>
+              <div
+                ref={chipsRef}
+                className="mishu-desk-chips"
+                role="group"
+                aria-label={t.chipsLabel}
+                aria-busy={loading}
+                onScroll={() => { magnify(); setLens(undefined) }}
+              >
+                {shown.map((note, index) => chip(note, index))}
+                {shown.length === 0
+                  ? <span className="mishu-desk-chips-empty">{loading ? t.loading : emptyText()}</span>
+                  : null}
               </div>
-              {/* 一条便签一张小卡片；点了才贴到下面的桌面上。 */}
-              <div className="mishu-desk-dock" ref={dockRef} onPointerMove={onDockMove} onPointerLeave={onDockLeave}>
-                <div
-                  ref={chipsRef}
-                  className="mishu-desk-chips"
-                  role="group"
-                  aria-label={t.chipsLabel}
-                  aria-busy={loading}
-                  onScroll={() => { magnify(); setLens(undefined) }}
-                >
-                  {shown.map((note, index) => chip(note, index))}
-                  {shown.length === 0
-                    ? <span className="mishu-desk-chips-empty">{loading ? t.loading : emptyText()}</span>
-                    : null}
-                </div>
-                {lensCard}
-              </div>
+              {lensCard}
+            </div>
+            <form
+              className="mishu-desk-pill"
+              onSubmit={(event) => { event.preventDefault(); void capture() }}
+            >
+              <svg className="mishu-desk-pill-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 1.5l1.6 4.2 4.4.3-3.4 2.8 1.1 4.3L8 10.7l-3.7 2.4 1.1-4.3L2 6l4.4-.3z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+              </svg>
               <textarea
+                ref={inputRef}
                 className="mishu-desk-input"
-                rows={3}
+                rows={1}
                 value={draft}
                 placeholder={t.capturePlaceholder}
                 aria-label={t.capturePlaceholder}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                    event.preventDefault()
-                    void capture()
-                  }
+                  // 输入法还在选字时的回车是「确认这个词」，不是「记下来」。
+                  if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+                  if (event.shiftKey && !(event.metaKey || event.ctrlKey)) return
+                  event.preventDefault()
+                  void capture()
                 }}
               />
-              <div className="mishu-desk-hub-row">
-                <button
-                  type="button"
-                  className="mishu-btn primary"
-                  disabled={busy}
-                  onClick={() => { void capture() }}
-                >
-                  {t.captureSave}
-                </button>
-                <label className="mishu-desk-check" data-off={organiseAllowed ? '0' : '1'} title={organiseAllowed ? undefined : t.captureOrganizeOff}>
-                  <input
-                    type="checkbox"
-                    checked={organize}
-                    disabled={!organiseAllowed}
-                    onChange={(event) => setOrganize(event.target.checked)}
-                  />
-                  {t.captureOrganize}
-                </label>
-                <span className="mishu-desk-note" style={{ marginLeft: 'auto' }}>{t.captureHint}</span>
-              </div>
-              {dup === undefined ? null : (
-                <div className="mishu-desk-note">
-                  {t.duplicateHint(dup.title)} {t.duplicateNote}
-                  <button type="button" className="mishu-btn mishu-btn-quiet" style={{ marginLeft: 6 }} onClick={() => setDup(undefined)}>{t.dismiss}</button>
-                </div>
-              )}
-              {dueSeen === undefined ? null : (
-                <div className="mishu-desk-note">
-                  {t.dueSeen(dueSeen.day, dueSeen.label)}
-                  <button type="button" className="mishu-btn mishu-btn-quiet" style={{ marginLeft: 6 }} onClick={() => setDueSeen(undefined)}>{t.dismiss}</button>
-                </div>
-              )}
+              <button type="submit" className="mishu-desk-send" aria-label={t.captureSave} title={t.captureSave} disabled={busy || draft.trim() === ''}>
+                <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            </form>
+            <div className="mishu-desk-hero-row">
+              <label className="mishu-desk-check" data-off={organiseAllowed ? '0' : '1'} title={organiseAllowed ? undefined : t.captureOrganizeOff}>
+                <input
+                  type="checkbox"
+                  checked={organize}
+                  disabled={!organiseAllowed}
+                  onChange={(event) => setOrganize(event.target.checked)}
+                />
+                {t.captureOrganize}
+              </label>
+              <span className="mishu-desk-note">{t.captureHint}</span>
             </div>
-          </div>
-
-          <section className="mishu-desk-board" data-board="1" aria-label={t.deskLabel}>
-            {onDesk.length === 0 ? (
-              shown.length === 0 ? null : <div className="mishu-desk-empty">{t.deskEmpty}</div>
-            ) : (
-              <div className="mishu-desk-board-bar">
-                <span className="mishu-desk-note">{t.deskCount(onDesk.length)} · {t.deskHowTo}</span>
-                <span style={ROW}>
-                  <button type="button" className="mishu-btn mishu-btn-quiet" onClick={tidyDesk}>{t.tidyDesk}</button>
-                  <button
-                    type="button"
-                    className="mishu-btn mishu-btn-quiet"
-                    onClick={() => {
-                      const off = new Set(onDesk.map(item => item.note.id))
-                      setPinned(list => list.filter(pin => !off.has(pin.id)))
-                    }}
-                  >
-                    {t.clearDesk}
-                  </button>
-                </span>
+            {dup === undefined ? null : (
+              <div className="mishu-desk-note mishu-desk-hero-tip">
+                {t.duplicateHint(dup.title)} {t.duplicateNote}
+                <button type="button" className="mishu-btn mishu-btn-quiet" style={{ marginLeft: 6 }} onClick={() => setDup(undefined)}>{t.dismiss}</button>
               </div>
             )}
-            <div ref={boardRef} className="mishu-desk-board-in" style={{ height: deskH }}>
-              {/* DOM 里按 id 排、叠放次序只靠 zIndex：提到最上面时不挪节点，不然按下去的那张被
-                  拔出来再插回去，浏览器会把这次点击丢掉。 */}
-              {[...onDesk].sort((a, b) => (a.note.id < b.note.id ? -1 : a.note.id > b.note.id ? 1 : 0)).map(item => pinCard(item))}
-            </div>
+            {dueSeen === undefined ? null : (
+              <div className="mishu-desk-note mishu-desk-hero-tip">
+                {t.dueSeen(dueSeen.day, dueSeen.label)}
+                <button type="button" className="mishu-btn mishu-btn-quiet" style={{ marginLeft: 6 }} onClick={() => setDueSeen(undefined)}>{t.dismiss}</button>
+              </div>
+            )}
           </section>
-        </main>
+
+          {/* DOM 里按 id 排、叠放次序只靠 zIndex：提到最上面时不挪节点，不然按下去的那张被
+              拔出来再插回去，浏览器会把这次点击丢掉。 */}
+          {[...onDesk].sort((a, b) => (a.note.id < b.note.id ? -1 : a.note.id > b.note.id ? 1 : 0)).map(item => pinCard(item))}
+        </div>
+      </div>
+
+      {/* 右下角：缩放、回到中间、整理桌面。 */}
+      <div className="mishu-desk-tools mishu-desk-glass" role="toolbar" aria-label={t.deskLabel}>
+        {onDesk.length === 0 ? null : (
+          <>
+            <span className="mishu-desk-note mishu-desk-tools-count">{t.deskCount(onDesk.length)}</span>
+            <button type="button" className="mishu-btn mishu-btn-quiet" onClick={tidyDesk}>{t.tidyDesk}</button>
+            <button
+              type="button"
+              className="mishu-btn mishu-btn-quiet"
+              onClick={() => {
+                const off = new Set(onDesk.map(item => item.note.id))
+                setPinned(list => list.filter(pin => !off.has(pin.id)))
+              }}
+            >
+              {t.clearDesk}
+            </button>
+            <span className="mishu-desk-tools-sep" />
+          </>
+        )}
+        <button type="button" className="mishu-desk-tool" aria-label={t.zoomOut} title={t.zoomOut} onClick={() => zoomBy(0.8)}>−</button>
+        <button type="button" className="mishu-desk-tool" aria-label={t.recenter} title={t.recenter} onClick={() => setCam(homeCam(), true)}>
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" strokeWidth="1.4" /><circle cx="8" cy="8" r="1.6" fill="currentColor" /></svg>
+        </button>
+        <button type="button" className="mishu-desk-tool" aria-label={t.zoomIn} title={t.zoomIn} onClick={() => zoomBy(1.25)}>+</button>
+      </div>
 
         {/* 顶部：状态筛选和搜索。 */}
         <div className="mishu-desk-top">
@@ -1368,7 +1461,6 @@ export function MishuNotes({ lang, locale, openChat }: {
           </section>
           </div>
         )}
-      </div>
     </div>
   )
 }
