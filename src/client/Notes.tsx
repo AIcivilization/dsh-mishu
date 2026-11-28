@@ -1148,8 +1148,6 @@ export function MishuNotes({ lang, locale, openChat }: {
     el.style.height = `${Math.min(Math.max(el.scrollHeight, 24), 120)}px`
   }, [draft])
 
-  const heroLine = t.heroLine(counts?.live ?? (view === 'live' ? notes.length : 0), onDesk.length)
-
   return (
     <div className="mishu-desk" data-mishu-notes="">
       <div className="mishu-desk-stage" ref={stageRef} role="presentation" onPointerDown={onStageDown}>
@@ -1157,9 +1155,6 @@ export function MishuNotes({ lang, locale, openChat }: {
           {/* 写字台：世界坐标原点。按在它上面不挪桌面。 */}
           <section className="mishu-desk-hero" data-hub="1" aria-label={t.title} onPointerDown={(event) => event.stopPropagation()}>
             <p className="mishu-desk-hero-date">{captureDate}{streak > 0 ? ` · ${t.streakDays(streak)}` : ''}</p>
-            <h2 className="mishu-desk-hero-line">
-              {heroLine[0]}<b>{heroLine[1]}</b>{heroLine[2]}<b>{heroLine[3]}</b>{heroLine[4]}
-            </h2>
             {/* 一条便签一张邮票；点了贴到桌面上，再点拿下来。 */}
             <div className="mishu-desk-dock" ref={dockRef} onPointerMove={onDockMove} onPointerLeave={onDockLeave}>
               <div
@@ -1207,7 +1202,7 @@ export function MishuNotes({ lang, locale, openChat }: {
               </button>
             </form>
             <div className="mishu-desk-hero-row">
-              <label className="mishu-desk-check" data-off={organiseAllowed ? '0' : '1'} title={organiseAllowed ? undefined : t.captureOrganizeOff}>
+              <label className="mishu-desk-check" data-off={organiseAllowed ? '0' : '1'}>
                 <input
                   type="checkbox"
                   checked={organize}
@@ -1216,7 +1211,7 @@ export function MishuNotes({ lang, locale, openChat }: {
                 />
                 {t.captureOrganize}
               </label>
-              <span className="mishu-desk-note">{t.captureHint}</span>
+              <span className="mishu-desk-note">{organiseAllowed ? t.captureHint : t.captureOrganizeOff}</span>
             </div>
             {dup === undefined ? null : (
               <div className="mishu-desk-note mishu-desk-hero-tip">

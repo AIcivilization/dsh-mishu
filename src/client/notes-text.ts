@@ -53,7 +53,6 @@ const zh = {
   deskHowTo: '卡片按住哪儿都能拖；空白处按住拖是挪桌面；滚轮平移，Ctrl / ⌘ + 滚轮缩放',
   dragHint: '按住拖到哪儿都行；点一下或回车打开大卡片；方向键微调',
   /** 写字台上那一句：拆成五段，第 2、4 段加粗。 */
-  heroLine: (notes: number, desk: number): string[] => ['手里有 ', `${notes} 条`, '便签，桌面上贴着 ', `${desk} 张`, '。'],
   zoomIn: '放大',
   zoomOut: '缩小',
   recenter: '回到中间',
@@ -172,7 +171,6 @@ const en: typeof zh = {
   tidyDesk: 'Tidy up',
   deskHowTo: 'drag a card from anywhere; drag empty space to move the desk; scroll to pan, Ctrl / ⌘ + scroll to zoom',
   dragHint: 'Drag it anywhere; click or Enter to open; arrow keys nudge',
-  heroLine: (notes: number, desk: number): string[] => ['', `${notes} notes`, ' in hand, ', `${desk}`, ' on the desk.'],
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',
   recenter: 'Back to the middle',

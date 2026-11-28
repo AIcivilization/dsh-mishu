@@ -67,16 +67,16 @@ export const MAX_CARD: Size = { w: 720, h: 640 }
 export interface Rect { w: number; h: number; dy: number }
 
 /**
- * 正中那一桌（世界坐标原点）：日期、一句话、一排邮票似的小卡片、输入框。卡片不许压在
- * 上面，也不许压在它下面那一行（「让 AI 整理」和提示）上。
+ * 正中那一桌（世界坐标原点）：日期、一排邮票似的小卡片、输入框。卡片不许压在上面，
+ * 也不许压在它下面那一行（「让 AI 整理」和提示）上。
  *
  * 这几个数字要和 deskStyles.ts 里 `.mishu-desk-hero` 的实际尺寸跟得上：它宽 560，
- * 顶边钉在 -HUB.h/2（-100），核心部分正好 200 高；对不上就会出现「卡片明明没压上去，
- * 却被推走」，或者反过来。INDEX 是下面那一行提示：从 100+DECK_GAP 起，高 56。
+ * 顶边钉在 -HUB.h/2（-110），核心部分正好 220 高；对不上就会出现「卡片明明没压上去，
+ * 却被推走」，或者反过来。INDEX 是下面那一行提示：从 110+DECK_GAP 起，高 56。
  */
-export const HUB: Rect = { w: 560, h: 200, dy: 0 }
+export const HUB: Rect = { w: 560, h: 220, dy: 0 }
 /** 写字台下面那一行（整理开关、提示、「记过类似的」）。它和 `HUB` 一起构成「桌子」。 */
-export const INDEX: Rect = { w: 560, h: 56, dy: 144 }
+export const INDEX: Rect = { w: 560, h: 56, dy: 154 }
 /** 写字区和索引条之间留的缝。 */
 export const DECK_GAP = 16
 /** 整桌（写字区 + 缝 + 索引条）的高度，取景要框住它。 */

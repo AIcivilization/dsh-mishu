@@ -38,12 +38,10 @@ const CSS = `
 
 /* 写字台：世界坐标原点。宽 560，顶边在 -100，核心正好 200 高 —— 和 noteWall.ts 的 HUB 对得上。 */
 .mishu-desk-hero{
-  position:absolute;left:0;top:-100px;width:560px;transform:translateX(-50%);
+  position:absolute;left:0;top:-110px;width:560px;transform:translateX(-50%);
   display:flex;flex-direction:column;cursor:default;-webkit-user-select:text;user-select:text;
 }
-.mishu-desk-hero-date{margin:0 0 8px;height:20px;color:var(--desk-ink3);font-size:13px;line-height:20px;font-variant-numeric:tabular-nums}
-.mishu-desk-hero-line{margin:0 0 12px;height:36px;color:var(--desk-ink3);font-size:26px;line-height:36px;font-weight:300;letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mishu-desk-hero-line b{font-weight:400;color:var(--desk-ink)}
+.mishu-desk-hero-date{margin:0 0 14px;height:20px;color:var(--desk-ink3);font-size:13px;line-height:20px;font-variant-numeric:tabular-nums}
 .mishu-desk-hero-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;min-height:22px;padding:0 6px}
 .mishu-desk-hero-tip{margin-top:4px;padding:0 6px}
 
