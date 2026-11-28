@@ -50,10 +50,10 @@ const zh = {
   clearDesk: '全部拿下',
   unpin: '从桌面拿下',
   tidyDesk: '自动排整齐',
-  deskHowTo: '按住卡片顶部拖动，拖右下角改大小',
-  dragHint: '按住拖动；双击或回车展开编辑；方向键微调',
+  deskHowTo: '点一下打开大卡片；按住顶部拖动，拖右下角改大小',
+  dragHint: '按住拖动；点一下或回车打开大卡片；方向键微调',
   resizeHint: '拖这个角改大小',
-  openFull: '展开编辑',
+  openFull: '打开大卡片',
 
   // 三档与搜索
   tabs: { live: '便签', archived: '归档', deleted: '废纸篓' },
@@ -165,8 +165,8 @@ const en: typeof zh = {
   clearDesk: 'Clear the desk',
   unpin: 'Take off the desk',
   tidyDesk: 'Tidy up',
-  deskHowTo: 'drag a card by its top; drag the bottom-right corner to resize',
-  dragHint: 'Drag to move; double-click or Enter to open; arrow keys nudge',
+  deskHowTo: 'click a card to open it; drag it by its top; drag the bottom-right corner to resize',
+  dragHint: 'Drag to move; click or Enter to open; arrow keys nudge',
   resizeHint: 'Drag this corner to resize',
   openFull: 'Open',
 

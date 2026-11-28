@@ -98,7 +98,7 @@ const CSS = `
   border-radius:14px;background:color-mix(in srgb,var(--tone) 8%,var(--desk-surface));color:var(--desk-ink);
   box-shadow:0 14px 30px -22px rgba(20,30,55,.55);transform:rotate(var(--tilt,0deg));
   transition:transform .16s var(--desk-ease),box-shadow .16s var(--desk-ease);
-  animation:mishu-desk-drop .26s var(--desk-ease) backwards;-webkit-user-select:text;user-select:text;
+  animation:mishu-desk-drop .26s var(--desk-ease) backwards;-webkit-user-select:text;user-select:text;cursor:pointer;
 }
 .mishu-desk-pin:hover{transform:none;box-shadow:0 18px 36px -22px rgba(20,30,55,.62)}
 .mishu-desk-pin[data-open]{box-shadow:0 0 0 2px color-mix(in srgb,var(--desk-accent) 42%,transparent)}

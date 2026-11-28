@@ -2,7 +2,8 @@
  * 随手贴：中央快速输入；每记一条，输入框上方就多一张小卡片。小卡片只露标题，点它
  * 才把这一条贴成大卡片放到桌面上（输入框下方）。那一排小卡片像 Mac 的程序坞：一样大
  * 的竖牌排成一行，鼠标移上去，那一张原地放大一倍、露出更多标题，旁边几张也跟着微微鼓起。桌面上的大卡片按住顶部能随手拖着
- * 走、拖右下角能改大小，位置存在 Host 里；再点「展开编辑」进完整的编辑弹层。
+ * 走、拖右下角能改大小，位置存在 Host 里；点一下这张随手贴，就打开可操作的大卡片
+ * （编辑、分类、提醒、归档、投递到对话都在那里）。
  * 在这一页录入的新便签，除了多一张小卡片，也直接贴到桌面上（叠在最上面、自动找空位）；
  * 不想看了点 × 或再点一下小卡片就拿下来。
  * 相似便签只提示、不合并；保存只提交真正改过的字段，避免把自动分类锁成手动分类。
@@ -265,6 +266,8 @@ export function MishuNotes({ lang, locale, openChat }: {
     setLive(pin)
   }
   const gesture = useRef<Gesture | undefined>(undefined)
+  // 刚拖完、拉完的那一下松手也会算一次点击：记下时间，紧跟着的那次点击不打开大卡片。
+  const droppedAt = useRef(0)
   // 桌面有多宽：卡片不许拖出右边，新卡也按这个宽度找空位。
   const boardRef = useRef<HTMLDivElement | null>(null)
   const [deskW, setDeskW] = useState(0)
@@ -831,6 +834,7 @@ export function MishuNotes({ lang, locale, openChat }: {
     gesture.current = undefined
     const done = liveRef.current
     showLive(undefined)
+    if (g.moved) droppedAt.current = Date.now()
     if (!g.moved || done === undefined || done.id !== g.id) return
     setPinned(list => list.map(pin => (pin.id === done.id ? { ...done } : pin)))
   }
@@ -1012,8 +1016,12 @@ export function MishuNotes({ lang, locale, openChat }: {
         }}
         aria-label={title}
         onPointerDown={() => raise(note.id)}
-        onDoubleClick={(event) => {
-          if ((event.target as HTMLElement).closest('button') !== null) return
+        onClick={(event) => {
+          // 点一下随手贴 = 打开可操作的大卡片。按钮、拉手、刚拖完的那一下、正在选字的那一下都不算。
+          if ((event.target as HTMLElement).closest('button, .mishu-desk-pin-grip') !== null) return
+          if (Date.now() - droppedAt.current < 260) return
+          const picked = window.getSelection()
+          if (picked !== null && !picked.isCollapsed && event.currentTarget.contains(picked.anchorNode)) return
           if (openId !== note.id) pick(note)
         }}
       >
@@ -1156,7 +1164,9 @@ export function MishuNotes({ lang, locale, openChat }: {
               </div>
             )}
             <div ref={boardRef} className="mishu-desk-board-in" style={{ height: deskH }}>
-              {onDesk.map(item => pinCard(item))}
+              {/* DOM 里按 id 排、叠放次序只靠 zIndex：提到最上面时不挪节点，不然按下去的那张被
+                  拔出来再插回去，浏览器会把这次点击丢掉。 */}
+              {[...onDesk].sort((a, b) => (a.note.id < b.note.id ? -1 : a.note.id > b.note.id ? 1 : 0)).map(item => pinCard(item))}
             </div>
           </section>
         </main>
