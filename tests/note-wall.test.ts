@@ -4,8 +4,8 @@ import {
   MAX_COORD, MAX_PINNED, MAX_TILT, emptyLayout, sanitizeLayout,
 } from '../src/core/notes/layout.ts'
 import {
-  BIG, HUB, INDEX, MAX_CARD, MIN_CARD, TILE, ZOOM, buried, cardSize, dayKey,
-  fitCam, freeSpot, hash, indexTilt, overHole, spotFree, computeStreak, toneOf, zoomAt,
+  BIG, HUB, INDEX, MAX_CARD, MIN_CARD, TILE, ZOOM, buried, cardSize, clampPan, dayKey,
+  fitCam, freeSpot, hash, indexTilt, overHole, panLimit, spotFree, computeStreak, toneOf, zoomAt,
 } from '../src/client/noteWall.ts'
 
 // Two units live here, and they fail in different ways:
@@ -225,4 +225,38 @@ test('every category gets a tone, and an unknown one is still drawable', () => {
   const tones = ['工作', '想法', '待办', '参考', '生活', '未分类'].map(toneOf)
   assert.equal(new Set(tones).size, 6)
   assert.equal(toneOf('不认识的类别'), toneOf('未分类'))
+})
+
+
+// ── geometry: panning the desk ───────────────────────────────
+
+test('panning within the limit is not touched', () => {
+  const home = { x: 500, y: 350, s: 1 }
+  const cam = { x: home.x + 40, y: home.y - 20, s: 1 }
+  assert.deepEqual(clampPan(cam, home, { w: 1000, h: 700 }, true), cam)
+  assert.deepEqual(clampPan(cam, home, { w: 1000, h: 700 }, false), cam)
+})
+
+test('dragging past the limit still moves, just less and less — never stuck', () => {
+  const home = { x: 500, y: 350, s: 1 }
+  const limit = panLimit({ w: 1000, h: 700 })
+  const far = clampPan({ x: home.x + limit.x + 50, y: home.y, s: 1 }, home, { w: 1000, h: 700 }, true)
+  const farther = clampPan({ x: home.x + limit.x + 400, y: home.y, s: 1 }, home, { w: 1000, h: 700 }, true)
+  assert.ok(far.x > home.x + limit.x * 0.9, 'barely past the limit should barely be resisted')
+  assert.ok(far.x < home.x + limit.x + 50, 'elastic pan must give some resistance')
+  assert.ok(farther.x > far.x, 'dragging further still moves it further, just less per pixel')
+})
+
+test('releasing past the limit snaps back to the hard boundary, not the stretched position', () => {
+  const home = { x: 500, y: 350, s: 1 }
+  const limit = panLimit({ w: 1000, h: 700 })
+  const out = clampPan({ x: home.x + limit.x + 300, y: home.y - limit.y - 300, s: 1 }, home, { w: 1000, h: 700 }, false)
+  assert.equal(out.x, home.x + limit.x)
+  assert.equal(out.y, home.y - limit.y)
+})
+
+test('the limit grows with the viewport, so a bigger window can wander further', () => {
+  const small = panLimit({ w: 800, h: 600 })
+  const large = panLimit({ w: 1600, h: 1200 })
+  assert.ok(large.x > small.x && large.y > small.y)
 })

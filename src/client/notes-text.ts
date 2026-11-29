@@ -25,6 +25,7 @@ const zh = {
   captureHint: '随手记，不进入待处理；Enter 记下，Shift + Enter 换行。',
   captureOrganize: '记住后让 AI 整理',
   captureOrganizeOff: '设置里关着「让 AI 整理便签」：打开后这个勾选框才生效，现在便签原文不会离开这台电脑',
+  captureOrganizeGo: '去设置打开',
   captureEmpty: '先写点什么再记。',
   captured: (title: string) => `记下了：${title}`,
   duplicateHint: (title: string) => `你之前记过类似的：${title}`,
@@ -37,6 +38,9 @@ const zh = {
   /** 连续记录几天。今天还没记时从昨天算起，所以不会一进页面就掉到 0。 */
   streakDays: (days: number) => `连着记了 ${days} 天`,
   close: '收起',
+
+  // 画布：第一次打开的提示
+  canvasHint: '空白处按住拖动桌面；滚轮平移，Ctrl / ⌘ + 滚轮缩放',
 
   // 输入框上方的小卡片与桌面上的大卡片
   chipsLabel: '便签小卡片',
@@ -148,6 +152,7 @@ const en: typeof zh = {
   captureHint: 'A quick note stays out of the work queue; Enter saves, Shift + Enter adds a line.',
   captureOrganize: 'Let AI tidy it after saving',
   captureOrganizeOff: 'Off in Settings ("let AI organise notes"): turn it on for this to take effect. Right now no note text leaves this computer',
+  captureOrganizeGo: 'Turn it on in Settings',
   captureEmpty: 'Write something first.',
   captured: (title: string) => `Saved: ${title}`,
   duplicateHint: (title: string) => `You wrote something like this before: ${title}`,
@@ -157,6 +162,8 @@ const en: typeof zh = {
 
   streakDays: (days: number) => `${days}-day streak`,
   close: 'Close',
+
+  canvasHint: 'Drag empty space to move the desk; scroll to pan, Ctrl / ⌘ + scroll to zoom',
 
   chipsLabel: 'Note cards',
   chipsHint: 'Click a card to put it on the desk',

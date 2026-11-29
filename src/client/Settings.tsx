@@ -19,10 +19,13 @@ import { TEXT, type UiLang } from './text.ts'
 
 const CATEGORIES = ['document', 'bill', 'birthday', 'renewal', 'other'] as const
 
-export function MishuSettings({ lang, locale, openChat, onSaved }: {
+export function MishuSettings({ lang, locale, openChat, onSaved, openFold }: {
   lang: UiLang; locale: () => string; openChat: OpenChat
   /** Called after a save, so the board behind the page picks up the change at once. */
   onSaved?: () => void
+  /** Open with this card expanded instead of the default ("sources") — e.g. a jump from the
+   * notes tab that wants "general" (where the AI-organise switch lives) already open. */
+  openFold?: string
 }) {
   const t = TEXT[lang]
   const [view, setView] = useState<SettingsView | undefined>()
@@ -83,7 +86,7 @@ export function MishuSettings({ lang, locale, openChat, onSaved }: {
   )
 
   return (
-    <FoldGroup initialOpen="sources">
+    <FoldGroup initialOpen={openFold ?? 'sources'}>
     <div className="mishu-settings">
       {error === undefined ? null : <div className="mishu-error">{t.failed}{error}</div>}
       {note === undefined ? null : <div className="mishu-ok">{note}</div>}

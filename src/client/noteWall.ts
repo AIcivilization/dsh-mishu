@@ -203,6 +203,42 @@ export function fitCam(spots: Slot[], view: { w: number; h: number }): Cam {
   return { x: w / 2, y: h / 2, s: Math.max(0.3, room) }
 }
 
+/**
+ * 平移能拖多远：离「回到中间」那个机位超过这个距离，就不再是「桌面还在附近」，
+ * 而是「拖丢了」。按视口大小算，窗口越大能拖的也越远。
+ */
+export function panLimit(view: { w: number; h: number }): { x: number; y: number } {
+  return { x: view.w * 0.9 + 160, y: view.h * 0.9 + 160 }
+}
+
+/**
+ * 橡皮筋：超出 `limit` 之后，拖得越多，实际挪动的越少（但永远不会卡死不动），
+ * 就是手机上拉到头那种阻力感。
+ */
+function rubberBand(delta: number, limit: number): number {
+  if (Math.abs(delta) <= limit) return delta
+  const sign = Math.sign(delta)
+  const extra = Math.abs(delta) - limit
+  return sign * (limit + limit * 0.6 * (1 - limit / (limit + extra * 0.6)))
+}
+
+/**
+ * 把一次平移收在「回到中间」那个机位附近：`elastic` 时是拖着的手感（橡皮筋，
+ * 允许拖出一截，但越往外越沉）；松手后用 `elastic: false` 硬夹一次，超出的那截
+ * 直接弹回边界，不留在拉伸区里。
+ */
+export function clampPan(cam: Cam, home: Cam, view: { w: number; h: number }, elastic: boolean): Cam {
+  const limit = panLimit(view)
+  const dx = cam.x - home.x
+  const dy = cam.y - home.y
+  if (elastic) return { x: home.x + rubberBand(dx, limit.x), y: home.y + rubberBand(dy, limit.y), s: cam.s }
+  return {
+    x: home.x + Math.max(-limit.x, Math.min(limit.x, dx)),
+    y: home.y + Math.max(-limit.y, Math.min(limit.y, dy)),
+    s: cam.s,
+  }
+}
+
 /** 以视口里某个点为锚缩放：鼠标底下的那张卡不动。 */
 export function zoomAt(cam: Cam, at: { x: number; y: number }, scale: number, limit: { min: number; max: number }): Cam {
   const s = Math.max(limit.min, Math.min(limit.max, cam.s * scale))

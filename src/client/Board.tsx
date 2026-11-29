@@ -41,6 +41,9 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
   const [busy, setBusy] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [tab, setTab] = useState<'board' | 'notes' | 'mail' | 'settings'>('board')
+  // 跳进「设置」时想直接展开哪一张卡：目前只用于从随手贴跳「让 AI 整理」那一张。
+  // 从导航条自己点进设置的，不该继承上一次跳转留下的目标，所以那两处要清掉它。
+  const [settingsFold, setSettingsFold] = useState<string | undefined>()
   const [status, setStatus] = useState<Column>('handle')
   const [openCard, setOpenCard] = useState<string | undefined>()
   const [adding, setAdding] = useState(false)
@@ -178,16 +181,16 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
               <button type="button" aria-pressed={tab === 'mail'} className={tab === 'mail' ? 'active' : ''} onClick={() => setTab('mail')}>{t.tabMail}</button>
               <button type="button" aria-pressed={tab === 'notes'} className={tab === 'notes' ? 'active' : ''} onClick={() => setTab('notes')}>{t.tabNotes}</button>
             </div>
-            <button type="button" className={`mishu-settings-nav${tab === 'settings' ? ' active' : ''}`} aria-pressed={tab === 'settings'} onClick={() => setTab('settings')}>
+            <button type="button" className={`mishu-settings-nav${tab === 'settings' ? ' active' : ''}`} aria-pressed={tab === 'settings'} onClick={() => { setSettingsFold(undefined); setTab('settings') }}>
               <SettingsIcon />{t.tabSettings}
             </button>
           </nav>
           <DshActions lang={lang} locale={locale} showUpdate={board?.toolbar.updateButton ?? true} />
         </div>
       </div>
-      {tab === 'settings' ? <MishuSettings lang={lang} locale={locale} openChat={openChat} onSaved={() => { void load() }} /> : null}
+      {tab === 'settings' ? <MishuSettings lang={lang} locale={locale} openChat={openChat} onSaved={() => { void load() }} openFold={settingsFold} /> : null}
       {tab === 'mail' ? <MishuMail lang={lang} locale={locale} /> : null}
-      {tab === 'notes' ? <MishuNotes lang={lang} locale={locale} openChat={openChat} /> : null}
+      {tab === 'notes' ? <MishuNotes lang={lang} locale={locale} openChat={openChat} openSettings={() => { setSettingsFold('general'); setTab('settings') }} /> : null}
       {tab === 'settings' || tab === 'mail' || tab === 'notes' ? null : <>
       {error === undefined ? null : <div className="mishu-error">{t.failed}{error}</div>}
       <div className="mishu-workspace-intro">

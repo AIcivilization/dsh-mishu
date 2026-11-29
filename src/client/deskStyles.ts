@@ -114,6 +114,14 @@ const CSS = `
 .mishu-desk-check input{accent-color:var(--desk-accent);cursor:pointer}
 .mishu-desk-check[data-off="1"]{opacity:.55;cursor:not-allowed}
 .mishu-desk-note{color:var(--desk-ink3);font-size:12px;line-height:1.5}
+.mishu-desk-inline-link{margin-left:6px;height:auto;padding:0;font-size:12px;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--desk-accent) 50%,transparent)}
+
+/* 第一次打开的提示：画布能拖、能缩。拖一下、缩一下，或者自己点掉，就不再出现。 */
+.mishu-desk-hint{
+  position:absolute;left:50%;top:60px;z-index:32;display:flex;align-items:center;gap:10px;
+  max-width:min(440px,calc(100% - 28px));padding:8px 8px 8px 14px;border-radius:12px;color:var(--desk-ink2);font-size:12.5px;
+  transform:translateX(-50%);animation:mishu-desk-rise .22s var(--desk-ease) backwards;pointer-events:auto;
+}
 
 /* 桌面上的中卡片：232×186 的即时贴，歪一点点；悬停摆正、浮起；拿在手里放大一点。 */
 .mishu-desk-node{

@@ -14,7 +14,7 @@ import { NOTES_TEXT, NOTE_CATEGORY_KEYS } from './notes-text.ts'
 import { settingsApi } from './api.ts'
 import type { UiLang } from './text.ts'
 import {
-  HUB, MID, ZOOM, buried, computeStreak, dayKey, freeSpot, indexTilt, overHole, reducedMotion, toneOf, zoomAt,
+  HUB, MID, ZOOM, buried, clampPan, computeStreak, dayKey, freeSpot, indexTilt, overHole, reducedMotion, toneOf, zoomAt,
   type Cam, type Slot,
 } from './noteWall.ts'
 import { MAX_PINNED, type NoteLayout } from '../core/notes/layout.ts'
@@ -204,11 +204,13 @@ const HERO_SHIFT = 36
 
 // ── 页面 ────────────────────────────────────────────────────
 
-export function MishuNotes({ lang, locale, openChat }: {
+export function MishuNotes({ lang, locale, openChat, openSettings }: {
   lang: UiLang
   locale: () => string
   /** 没有对话服务时 Board 不给这个函数：那时 +AI 退到剪贴板。 */
   openChat?: (prompt: string) => boolean
+  /** 跳到设置页「让 AI 整理便签」那张卡：开关关着时，旁边那句话配一个「去打开」。 */
+  openSettings?: () => void
 }) {
   const t = NOTES_TEXT[lang]
 
@@ -252,6 +254,15 @@ export function MishuNotes({ lang, locale, openChat }: {
   const cam = useRef<Cam>({ x: 0, y: 0, s: 1 })
   const camFrame = useRef<number | undefined>(undefined)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
+  // 第一次打开才提示「这是张能拖、能缩的桌面」：拖一下、缩一下，或者自己点掉，就记住不再提示。
+  const HINT_KEY = 'dsh-mishu:notes-canvas-hint-seen'
+  const [showHint, setShowHint] = useState(() => {
+    try { return window.localStorage.getItem(HINT_KEY) !== '1' } catch { return true }
+  })
+  const dismissHint = () => {
+    setShowHint(false)
+    try { window.localStorage.setItem(HINT_KEY, '1') } catch { /* 这一次打开里记不住也没关系 */ }
+  }
   // 程序坞：鼠标停在哪张小卡片上，就在它原地浮起一张放大的，露出完整标题。
   // 放大的那张画在 dock 这一层（不在会滚动、会裁边的那排里），所以不会被切掉。
   const dockRef = useRef<HTMLDivElement | null>(null)
@@ -796,11 +807,12 @@ export function MishuNotes({ lang, locale, openChat }: {
       if (area !== null && area.scrollHeight > area.clientHeight) return
       event.preventDefault()
       const box = el.getBoundingClientRect()
+      dismissHint()
       if (event.ctrlKey || event.metaKey) {
         setCam(zoomAt(cam.current, { x: event.clientX - box.left, y: event.clientY - box.top }, Math.exp(-event.deltaY * 0.01), ZOOM))
         return
       }
-      setCam({ ...cam.current, x: cam.current.x - event.deltaX, y: cam.current.y - event.deltaY })
+      setCam(clampPan({ x: cam.current.x - event.deltaX, y: cam.current.y - event.deltaY, s: cam.current.s }, homeCam(), stageBox(), true))
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
@@ -824,7 +836,10 @@ export function MishuNotes({ lang, locale, openChat }: {
     stage.classList.add('is-panning')
     const onMove = (move: PointerEvent) => {
       if (move.pointerId !== event.pointerId) return
-      if (!moved && Math.hypot(move.clientX - startX, move.clientY - startY) > 4) moved = true
+      if (!moved && Math.hypot(move.clientX - startX, move.clientY - startY) > 4) {
+        moved = true
+        dismissHint()
+      }
       const now = performance.now()
       const dt = Math.max(now - lastT, 1)
       vx = (move.clientX - lastX) / dt
@@ -832,7 +847,9 @@ export function MishuNotes({ lang, locale, openChat }: {
       lastX = move.clientX
       lastY = move.clientY
       lastT = now
-      setCam({ x: base.x + move.clientX - startX, y: base.y + move.clientY - startY, s: base.s })
+      // 拖着的时候是橡皮筋：拖得出去但越拖越沉，不会像撞墙一样硬停。
+      const raw = { x: base.x + move.clientX - startX, y: base.y + move.clientY - startY, s: base.s }
+      setCam(clampPan(raw, homeCam(), stageBox(), true))
     }
     const onUp = (up: PointerEvent) => {
       if (up.pointerId !== event.pointerId) return
@@ -840,7 +857,14 @@ export function MishuNotes({ lang, locale, openChat }: {
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
       stage.classList.remove('is-panning')
-      if (moved && performance.now() - lastT < 80) setCam({ ...cam.current, x: cam.current.x + vx * 160, y: cam.current.y + vy * 160 }, true)
+      // 松手：带一点惯性，但落点要收回硬边界以内 —— 拖到橡皮筋拉伸区的，弹回边界，
+      // 不会停在「拖出去一大截」的地方。单纯点一下、没挪动过，什么都不用做。
+      if (!moved) return
+      const flung = performance.now() - lastT < 80
+      const target = flung
+        ? { x: cam.current.x + vx * 160, y: cam.current.y + vy * 160, s: cam.current.s }
+        : cam.current
+      setCam(clampPan(target, homeCam(), stageBox(), false), true)
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
@@ -1151,6 +1175,12 @@ export function MishuNotes({ lang, locale, openChat }: {
   return (
     <div className="mishu-desk" data-mishu-notes="">
       <div className="mishu-desk-stage" ref={stageRef} role="presentation" onPointerDown={onStageDown}>
+        {!showHint ? null : (
+          <div className="mishu-desk-hint mishu-desk-glass" role="status">
+            <span>{t.canvasHint}</span>
+            <button type="button" className="mishu-btn mishu-btn-quiet" onClick={dismissHint}>{t.dismiss}</button>
+          </div>
+        )}
         <div className="mishu-desk-world" ref={worldRef}>
           {/* 写字台：世界坐标原点。按在它上面不挪桌面。 */}
           <section className="mishu-desk-hero" data-hub="1" aria-label={t.title} onPointerDown={(event) => event.stopPropagation()}>
@@ -1211,7 +1241,12 @@ export function MishuNotes({ lang, locale, openChat }: {
                 />
                 {t.captureOrganize}
               </label>
-              <span className="mishu-desk-note">{organiseAllowed ? t.captureHint : t.captureOrganizeOff}</span>
+              <span className="mishu-desk-note">
+                {organiseAllowed ? t.captureHint : t.captureOrganizeOff}
+                {organiseAllowed || openSettings === undefined ? null : (
+                  <button type="button" className="mishu-btn mishu-btn-quiet mishu-desk-inline-link" onClick={openSettings}>{t.captureOrganizeGo}</button>
+                )}
+              </span>
             </div>
             {dup === undefined ? null : (
               <div className="mishu-desk-note mishu-desk-hero-tip">
