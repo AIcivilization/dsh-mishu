@@ -639,6 +639,11 @@ export class MishuStore {
       .all(since) as Row[]).map(toMatter)
   }
 
+  /** Every matter, open or closed: the review counts across all of them. */
+  allMatters(): Matter[] {
+    return (this.db.prepare('SELECT * FROM matters ORDER BY id').all() as Row[]).map(toMatter)
+  }
+
   mattersOfSource(source: string): Matter[] {
     return (this.db.prepare('SELECT * FROM matters WHERE source = ? ORDER BY id').all(source) as Row[]).map(toMatter)
   }
@@ -895,6 +900,10 @@ export class MishuStore {
   set(key: string, value: unknown): void {
     this.db.prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
       .run(key, JSON.stringify(value))
+  }
+
+  unset(key: string): void {
+    this.db.prepare('DELETE FROM kv WHERE key = ?').run(key)
   }
 
   log(at: number, type: string, data?: unknown): void {

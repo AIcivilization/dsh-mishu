@@ -59,7 +59,15 @@ export function NotifySection({ view, lang, locale, take }: { view: SettingsView
         <span className="mishu-hint">{t.nTo}</span>
         {time(notify.quiet.to, value => { void save({ quiet: { ...notify.quiet, to: value } }) })}
       </div>
-      <p className="mishu-hint">{t.nZone(notify.timeZone || browserZone())}</p>
+      <div className="mishu-notify-row">
+        <span>{t.nReview}</span>
+        {([['week', t.nReviewWeek], ['month', t.nReviewMonth], ['quarter', t.nReviewQuarter]] as const).map(([period, label]) => (
+          <label key={period} className="mishu-check mishu-check-inline">
+            <input type="checkbox" checked={notify.review[period]} onChange={e => { void save({ review: { ...notify.review, [period]: e.target.checked } }) }} />{label}
+          </label>
+        ))}
+      </div>
+      <p className="mishu-hint">{t.nReviewHint} {t.nZone(notify.timeZone || browserZone())}</p>
 
       <h3>{t.nChannels}</h3>
       {view.notify.channels.map((channel) => {

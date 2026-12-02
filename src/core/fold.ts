@@ -8,6 +8,7 @@
 
 import { encode } from './i18n.ts'
 import type { Verdict } from './github/rules.ts'
+import { holdBack } from './matters.ts'
 import type { Matter, MishuStore } from './store.ts'
 
 /** `Promise.all` with at most `limit` in flight, results in input order. */
@@ -25,8 +26,11 @@ export async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (it
 }
 
 /** Create, update, close or reopen the matter a verdict is about. */
-export function applyVerdict(store: MishuStore, source: string, verdict: Verdict & { activityAt: number }, now: number, counts: { opened: number; closed: number }): Matter {
-  const existing = store.matterByKey(verdict.matterKey)
+export function applyVerdict(store: MishuStore, source: string, given: Verdict & { activityAt: number }, now: number, counts: { opened: number; closed: number }): Matter {
+  const existing = store.matterByKey(given.matterKey)
+  // A rule you held back, or one corrected too often, hands to you what it
+  // would close now; what is already closed stays closed.
+  const verdict = existing === undefined || existing.status === 'open' ? { ...holdBack(store, given), activityAt: given.activityAt } : given
   if (existing === undefined) {
     const matter = store.insertMatter({
       key: verdict.matterKey,

@@ -6,6 +6,8 @@ import type {
 } from '../core/index.ts'
 
 export type { BoardCard, BoardData, CardAction, Digest, DoneGroup, MatterDetail } from '../core/board.ts'
+export type { Period, ReviewData } from '../core/review.ts'
+import type { Period, ReviewData } from '../core/review.ts'
 export type { DraftView, MailBody, MailFolder, MailListPage, MailMarkResult, MailSearchResult, MailSummary } from '../core/index.ts'
 
 export interface NewItem {
@@ -50,11 +52,18 @@ export type AskTopic =
   | { kind: 'matter'; id: number }
   | { kind: 'series'; id: number }
   | { kind: 'summary' }
+  | { kind: 'review'; period: Period; offset: number }
   | { kind: 'github-error' }
   | { kind: 'mail-error'; accountId: number }
   | { kind: 'mail-setup'; preset: string; error?: string }
   | { kind: 'watch-error'; watchId: number }
   | { kind: 'watch-setup' }
+
+export const reviewApi = {
+  load: (lang: string, period: Period, offset: number) => post<{ review: ReviewData }>('/review', { lang, period, offset }),
+  hold: (lang: string, period: Period, offset: number, reason: string, hold: boolean) =>
+    post<{ review: ReviewData }>('/rule/hold', { lang, period, offset, reason, hold }),
+}
 
 export interface AccountView {
   id: number
@@ -241,6 +250,7 @@ export interface NotifySettingsView {
   brief: { enabled: boolean; time: string }
   urgent: boolean
   quiet: { enabled: boolean; from: string; to: string }
+  review: Record<Period, boolean>
   timeZone: string
   channels: { desktop: boolean; feishu: boolean }
 }

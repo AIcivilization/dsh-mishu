@@ -46,13 +46,14 @@ dsh plugin --profile <name> add dsh-mishu
 
 ### 日常入口
 
-小秘书顶部有四个页签：
+小秘书顶部有五个页签：
 
 | 页签 | 用途 |
 |---|---|
 | **看板** | 按「要你处理 / 我记着 / 替你办了」查看事项；可按 GitHub、邮件、关注网址等来源筛选 |
 | **随手贴** | 一张可拖动、可缩放的大桌面，正中是输入框；每记一条，输入框上方多一张邮票似的小卡片，同时贴一张中卡片到桌面上。中卡片按住哪儿都能拖，点一下打开大卡片，可编辑、设提醒、归档或投递到对话 |
 | **邮件** | 查看邮箱文件夹、搜索和阅读邮件；按需标记、移动、存附件、写信或管理草稿 |
+| **回顾** | 按周、月、季度往回看：做了什么、什么还拖着、小秘书做错了什么 |
 | **设置** | 集中管理来源、提醒规则与渠道、需要确认的操作、语言和数据存储 |
 
 **看板顶部是"今日要点"**：一行总览（今天几件急事、这周几件、不急几件、今天替你关掉几件），下面每类事一行，点哪一行就跳到下面那一组。事项按"要你做什么"分五类，来源只是标签：
@@ -66,6 +67,15 @@ dsh plugin --profile <name> add dsh-mishu
 | 知道就行 | fork 跑上游的定时任务、订阅和自动邮件、验证码 |
 
 急缓分三档，规则固定、每张卡片都写着为什么：**今天**（有人在等你、漏洞报告、今天到期或已过期、你答应的事到期了、会议邀请）、**这周**（CI 失败、3 天内到期、对方说已解决）、**不急**（其余只是让你知道的）。"要你处理"里的卡片也按同样的类别分组，最急的在最上面；分类和定级都在本机按规则算，不经过模型。
+
+**「回顾」按周、月、季度往回看**，左右箭头翻到上一段：
+
+- **这段时间**：新来几件、你处理了几件、小秘书替你关掉几件、在别处处理掉几件、到现在还开着几件，旁边是上一段的数；你处理的按五类分开，替你关掉的按原因分开。
+- **到现在还拖着的**：等你回复最久的人、过期最久的事、推迟过好几次的事、开着最久的事。
+- **小秘书做错了什么**：规则替你关掉、你又打开的（关错了）；提醒没送到、定时邮件没发出去、随手贴没整理成；GitHub、邮箱、关注的网页连不上的时间段。被你纠正过的规则会列出来，关错多了自动降级，你也可以点「以后先问我」，让这条规则关的事先交给你看。
+- **你每次都直接关掉的**：这几类也许不用提醒你，只是提一句，规则不会自己改。
+
+数字全部按固定规则从本机记事本里数出来；点 +AI 可以让模型把它写成一段话。每周一、每月 1 号、每季度第一天，在每日简报的时间推一句话总结，可以在设置里分别关掉。
 
 看板里可以直接完成、忽略或稍后提醒；事项卡片会说明原因和建议下一步。拖到「替你办了」可标记完成，拖到「我记着」可稍后处理。恢复已关闭的事项也会作为纠错记录。
 
@@ -98,7 +108,7 @@ dsh plugin --profile <name> add dsh-mishu
 
 ### 提醒节奏
 
-默认每日简报在 09:00 发送；需要马上处理的 GitHub 反馈、review 请求、会议邀请和到期提醒可即时通知。免打扰默认是 22:00–08:00，时间按浏览器所在时区计算。可配置桌面通知、飞书群机器人，或用 DSH 定时任务在下次打开时查看简报。
+默认每日简报在 09:00 发送，周、月、季度结束后的第一天同一时间再发一句回顾；需要马上处理的 GitHub 反馈、review 请求、会议邀请和到期提醒可即时通知。免打扰默认是 22:00–08:00，时间按浏览器所在时区计算。可配置桌面通知、飞书群机器人，或用 DSH 定时任务在下次打开时查看简报。
 
 ### 数据与操作边界
 
@@ -177,16 +187,19 @@ Open **Secretary** from DSH's sidebar, then:
 3. Choose a delivery method and set your brief, urgent alerts and quiet hours.
 4. Return to the **Board**. New work appears under **To handle**, postponed and future reminders under **Keeping**, and recently closed work under **Done for you**.
 
-### Four places to work
+### Five places to work
 
 | Tab | Use it for |
 |---|---|
 | **Board** | Review matters by status and filter by source |
 | **Notes** | Capture in the centered composer; browse small cards and open one for full editing |
 | **Mail** | Browse folders, search and read messages, and manage drafts or requested actions |
+| **Review** | Look back over a week, month or quarter: what happened, what is dragging, what the secretary got wrong |
 | **Settings** | Configure sources, alert rules and channels, approval boundaries, language and storage |
 
 **The top of the board is a digest**: one line of counts (for today, this week, no rush, closed for you today), then one row per kind of action; a row takes you to its group of cards. Items are sorted by what they ask of you, with the source as a label: *waiting on you* (repo feedback, review requests, mentions, assignments, a person's mail, invites), *to fix* (failing CI, private vulnerability reports), *to do* (what you told it, promises you made, bills), *to glance at* (solved-by-them, PR activity, watched pages, what the rules do not know) and *just so you know* (fork schedules, newsletters, automated mail, codes). Three levels by fixed rules, each card saying why: **today** (someone waiting, a vulnerability report, due today or overdue, a promise come due, an invite), **this week** (failing CI, due within 3 days, solved by them) and **no rush**. "To handle" is grouped the same way, most urgent first; all of it is computed locally by rules, never by a model.
+
+**Review looks back over a week, a month or a quarter**, with arrows to earlier periods: what came in, what you handled (by kind of action), what was closed for you (by why) and what is still open, next to the period before; what is still dragging (people waiting longest, overdue, put off again and again, open longest); and what the secretary got wrong — items a rule closed that you reopened, reminders that did not arrive, scheduled mail that did not go, notes it could not organise, and when GitHub, a mailbox or a watched page could not be reached. Rules you corrected are listed; one corrected too often is demoted on its own, and "Ask me first" hands its closures to you. Everything is counted locally by fixed rules; +AI turns it into prose. A one-line look back goes out on Mondays, the 1st and the first day of a quarter at the brief time; each can be turned off.
 
 Cards explain why an item is waiting and suggest the next step. Mark it done, dismiss it, or snooze it. Dragging a card to another column changes its status; reopening a closed item records a correction.
 
@@ -204,7 +217,7 @@ You can also use `/mishu` in a DSH chat for the brief, `/mishu sync` to sync now
 
 ### Alerts and data
 
-The default daily brief is at 09:00. Urgent repository feedback, review requests, invitations and due reminders can alert immediately. Quiet hours default to 22:00–08:00 in the browser's time zone. Delivery can use desktop notifications, a Feishu bot, or a DSH scheduled task visible the next time you open DSH.
+The default daily brief is at 09:00, with a one-line look back on the day a week, month or quarter ends. Urgent repository feedback, review requests, invitations and due reminders can alert immediately. Quiet hours default to 22:00–08:00 in the browser's time zone. Delivery can use desktop notifications, a Feishu bot, or a DSH scheduled task visible the next time you open DSH.
 
 The SQLite database lives at `~/.mishu/mishu.db` and remains after uninstall. No telemetry is collected. Passwords and tokens use the system keychain when available; otherwise they fall back to an unencrypted `secrets.json`, with access permissions set by the current platform. Email triage does not read bodies or send, move, delete or mark messages automatically. Outbound mail and scheduled sends require confirmation.
 

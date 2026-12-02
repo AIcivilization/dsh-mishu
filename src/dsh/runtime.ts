@@ -13,7 +13,7 @@ import {
   dueWatches, httpFetch, syncWatch, watchReportKey, watchSources, DEFAULT_NOTIFY, type WatchFetch, type WatchReport, type WatchSource,
   DEFAULT_FEEDBACK, feedbackDue, feedbackSettings, FEEDBACK_REPORT_KEY, syncFeedback, type FeedbackReport, type FeedbackSettings,
   describeMailError, MishuError, prepareMail, sendMail, verifySmtp, claimDraft, draftToCompose, draftView, editDraft, saveDraft,
-  assertCustomFolder, folderPath,
+  assertCustomFolder, folderPath, recordSync,
   cancelSchedule as cancelScheduleIn, dueDrafts, scheduledTime, scheduleDraft as scheduleDraftIn,
   MAX_ATTACHMENT_DOWNLOAD, MAX_BATCH,
   type Draft, type DraftPatch, type DraftView, type MailAttachment, type MailBody, type MailCompose, type MailFolder,
@@ -456,8 +456,10 @@ export class Runtime {
         sent += 1
         this.logger.info(`dsh-mishu: scheduled draft ${draft.id.slice(0, 8)} sent (${result.messageId})`)
       } catch (error) {
-        const why = error instanceof MishuError ? error.text[this.lang()] : describeMailError(error, account)[this.lang()]
+        const text = error instanceof MishuError ? error.text : describeMailError(error, account)
+        const why = text[this.lang()]
         errors.push(why)
+        store.log(Date.now(), 'mail-send-failed', { account: account.id, draft: draft.id, why: text })
         const current = store.draftById(draft.id)
         if (current !== undefined) {
           store.updateDraft(draft.id, current.revision, { state: 'draft', sendAt: null, error: why }, Date.now())
@@ -494,6 +496,7 @@ export class Runtime {
     if ('error' in token) {
       const report: GithubSyncReport = { at: Date.now(), notifications: 0, opened: 0, closed: 0, wouldMarkRead: 0, markedRead: 0, checkFailures: 0, apiCalls: 0, error: token.error }
       store.set('github.lastSync', report)
+      recordSync(store, 'github', bi('GitHub 通知', 'GitHub notifications'), token.error, report.at)
       this.logger.warn(`dsh-mishu: ${token.error.en}`)
       return
     }
@@ -501,6 +504,7 @@ export class Runtime {
       store, gh: new GitHubClient({ token: token.token }), now: Date.now(),
       markRead: settings.markRead, markReadReasons: this.config.github.markReadReasons,
     })
+    recordSync(store, 'github', bi('GitHub 通知', 'GitHub notifications'), report.error, report.at)
     this.logger.info(`dsh-mishu: github sync ${report.error?.en ?? `ok (${report.notifications} notifications, +${report.opened} open, ${report.closed} closed, ${report.apiCalls} calls)`}`)
   }
 
@@ -519,9 +523,11 @@ export class Runtime {
       if ('error' in token) {
         const report: FeedbackReport = { at: Date.now(), repos: [], checked: 0, opened: 0, closed: 0, waiting: 0, apiCalls: 0, errors: [], error: token.error }
         store.set(FEEDBACK_REPORT_KEY, report)
+        recordSync(store, 'feedback', bi('仓库反馈', 'repo feedback'), token.error, report.at)
         return report
       }
       const report = await syncFeedback({ store, gh: new GitHubClient({ token: token.token }), now: Date.now(), settings })
+      recordSync(store, 'feedback', bi('仓库反馈', 'repo feedback'), report.error, report.at)
       // Counts only: repo names and titles never go to the log.
       this.logger.info(`dsh-mishu: feedback ${report.error?.en ?? `ok (${report.repos.length} repos, ${report.checked} changed, +${report.opened} open, ${report.closed} closed, ${report.waiting} waiting, ${report.apiCalls} calls${report.errors.length > 0 ? `, ${report.errors.length} repo(s) failed` : ''})`}`)
       return report
@@ -554,9 +560,11 @@ export class Runtime {
         error: bi('没有找到这个邮箱的密码（授权码）。在设置页点这个邮箱的「编辑」，重新填一次。', 'No password (app password) found for this account. On the settings page, click Edit on this account and enter it again.'),
       }
       store.set(mailReportKey(account.id), report)
+      recordSync(store, `mail.${account.id}`, bi(`邮箱 ${account.label}`, `mailbox ${account.label}`), report.error, report.at)
       return report
     }
     const report = await syncMail({ store, account, fetcher: this.fetcher, password, now: Date.now() })
+    recordSync(store, `mail.${account.id}`, bi(`邮箱 ${account.label}`, `mailbox ${account.label}`), report.error, report.at)
     // Counts only: subjects and addresses never go to the log.
     this.logger.info(`dsh-mishu: mail #${account.id} ${report.error === undefined ? `ok (${report.messages} unread, +${report.opened} open, ${report.closed} closed)` : 'failed'}`)
     return report
@@ -567,6 +575,7 @@ export class Runtime {
     const store = this.store
     if (store === undefined) return undefined
     const report = await syncWatch({ store, source, fetcher: this.watchFetch, now: Date.now() })
+    recordSync(store, `watch.${source.id}`, bi(`关注 ${source.label}`, `watching ${source.label}`), report.error, report.at)
     this.logger.info(`dsh-mishu: watch #${source.id} ${report.error === undefined ? `ok (${report.items} items, +${report.opened} open, ${report.closed} closed)` : 'failed'}`)
     return report
   }

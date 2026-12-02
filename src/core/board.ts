@@ -117,7 +117,7 @@ const zhOr = (lang: Lang, zh: string, en: string) => (lang === 'zh' ? zh : en)
  * number ("demo-app #12"), with what is left of the title as detail (the repo
  * taken out, so it is never said twice). Others: the title itself.
  */
-function digestName(m: Matter, lang: Lang): { name: string; detail: string | null } {
+export function digestName(m: Matter, lang: Lang): { name: string; detail: string | null } {
   const title = decode(m.title, lang)
   if (m.source !== 'github') {
     return { name: shortTitle(title, 22), detail: null }

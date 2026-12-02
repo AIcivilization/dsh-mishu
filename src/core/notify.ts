@@ -22,12 +22,15 @@ import { reasonLabel } from './brief.ts'
 import { bi, decode, MishuError, type Bi, type Lang } from './i18n.ts'
 import { isActive } from './matters.ts'
 import type { Matter, MishuStore } from './store.ts'
+import { buildReview, periodsEndingOn, type Period } from './review.ts'
 import { dayOf } from './time.ts'
 
 export interface NotifySettings {
   brief: { enabled: boolean; time: string }
   urgent: boolean
   quiet: { enabled: boolean; from: string; to: string }
+  /** A look back when a week, month or quarter ends, at the brief's time. */
+  review: Record<Period, boolean>
   /** IANA zone from your browser; empty: this computer's own. */
   timeZone: string
   channels: { desktop: boolean; feishu: boolean }
@@ -37,6 +40,7 @@ export const DEFAULT_NOTIFY: NotifySettings = {
   brief: { enabled: true, time: '09:00' },
   urgent: true,
   quiet: { enabled: true, from: '22:00', to: '08:00' },
+  review: { week: true, month: true, quarter: true },
   timeZone: '',
   channels: { desktop: true, feishu: false },
 }
@@ -46,7 +50,7 @@ export const URGENT_REASONS = ['review-requested', 'mentioned', 'assigned', 'fee
 export type ChannelId = keyof NotifySettings['channels']
 
 export interface Message {
-  kind: 'brief' | 'urgent' | 'test'
+  kind: 'brief' | 'urgent' | 'review' | 'test'
   title: string
   /** One or two lines, for a system notification. */
   body: string
@@ -70,6 +74,8 @@ export interface NotifyReport {
 interface NotifyState {
   /** Local day the brief went out. */
   briefDay?: string
+  /** Local day the look back went out. */
+  reviewDay?: string
   /** Urgent keys already sent, with when. */
   sent: Record<string, number>
 }
@@ -84,6 +90,7 @@ export function notifySettings(store: MishuStore): NotifySettings {
     brief: { ...DEFAULT_NOTIFY.brief, ...saved.brief },
     urgent: saved.urgent ?? DEFAULT_NOTIFY.urgent,
     quiet: { ...DEFAULT_NOTIFY.quiet, ...saved.quiet },
+    review: { ...DEFAULT_NOTIFY.review, ...saved.review },
     timeZone: saved.timeZone ?? DEFAULT_NOTIFY.timeZone,
     channels: { ...DEFAULT_NOTIFY.channels, ...saved.channels },
   }
@@ -98,6 +105,7 @@ export function saveNotifySettings(store: MishuStore, input: Partial<NotifySetti
     brief: { ...current.brief, ...input.brief },
     urgent: input.urgent ?? current.urgent,
     quiet: { ...current.quiet, ...input.quiet },
+    review: { ...current.review, ...input.review },
     timeZone: input.timeZone ?? current.timeZone,
     channels: { ...current.channels, ...input.channels },
   }
@@ -187,6 +195,27 @@ export function briefMessage(board: BoardData, lang: Lang): Message | undefined 
   }
 }
 
+const REVIEW_TITLES: Record<Period, { zh: string; en: string }> = {
+  week: { zh: '上周回顾', en: 'last week' },
+  month: { zh: '上月回顾', en: 'last month' },
+  quarter: { zh: '上季度回顾', en: 'last quarter' },
+}
+
+/** The look back at the periods that just ended, one line each. */
+export function reviewMessage(store: MishuStore, periods: Period[], now: number, lang: Lang): Message {
+  const zh = lang === 'zh'
+  const reviews = periods.map(period => buildReview(store, { now, lang, period, offset: 1 }))
+  const title = zh
+    ? `小秘书 · ${periods.map(p => REVIEW_TITLES[p].zh).join('、')}`
+    : `Secretary · ${periods.map(p => REVIEW_TITLES[p].en).join(', ')} in review`
+  return {
+    kind: 'review',
+    title,
+    body: reviews[0]!.headline,
+    text: [title, ...reviews.map(r => r.headline), '', zh ? '打开小秘书的「回顾」看详情。' : 'Open Review in the secretary for the details.'].join('\n'),
+  }
+}
+
 export function testMessage(lang: Lang): Message {
   return lang === 'zh'
     ? { kind: 'test', title: '小秘书', body: '提醒能送到这里。', text: '小秘书：提醒能送到这里。' }
@@ -196,18 +225,21 @@ export function testMessage(lang: Lang): Message {
 /** Send to every enabled channel; one failing does not stop the others. */
 export async function deliver(store: MishuStore, channels: Channel[], message: Message, count: number, now: number): Promise<NotifyReport> {
   const results: NotifyReport['results'] = []
+  const whys = new Map<ChannelId, Bi>()
   for (const channel of channels) {
     try {
       await channel.send(message)
       results.push({ channel: channel.id, ok: true })
     } catch (error) {
-      results.push({ channel: channel.id, ok: false, error: error instanceof MishuError ? error.text.en : (error as Error).message })
+      const why = error instanceof MishuError ? error.text : bi((error as Error).message.slice(0, 200), (error as Error).message.slice(0, 200))
+      whys.set(channel.id, why)
+      results.push({ channel: channel.id, ok: false, error: why.en })
     }
   }
   const report: NotifyReport = { at: now, kind: message.kind, count, results }
   if (message.kind !== 'test') store.set(NOTIFY_REPORT_KEY, report)
-  // Counts and channels only: titles never go to the log.
-  store.log(now, 'notify', { kind: message.kind, count, results: results.map(r => ({ channel: r.channel, ok: r.ok })) })
+  // Counts, channels and why one failed: titles never go to the log.
+  store.log(now, 'notify', { kind: message.kind, count, results: results.map(r => ({ channel: r.channel, ok: r.ok, ...whys.has(r.channel) ? { why: whys.get(r.channel) } : {} })) })
   return report
 }
 
@@ -232,7 +264,10 @@ export async function notifyTick(options: {
   if (state === undefined) {
     // First look: what is already on the board is not news, and a brief whose time has passed waits for tomorrow.
     state = { sent: Object.fromEntries(urgent.map(m => [urgentKey(m), now])) }
-    if (clock.minutes >= minutesOf(settings.brief.time)) state.briefDay = clock.day
+    if (clock.minutes >= minutesOf(settings.brief.time)) {
+      state.briefDay = clock.day
+      state.reviewDay = clock.day
+    }
     store.set(STATE_KEY, state)
     return []
   }
@@ -248,6 +283,11 @@ export async function notifyTick(options: {
       const board = options.board()
       const message = briefMessage(board, lang)
       if (message !== undefined) reports.push(await deliver(store, channels, message, board.columns.handle.length, now))
+    }
+    const ended = periodsEndingOn(clock.day).filter(p => settings.review[p])
+    if (ended.length > 0 && state.reviewDay !== clock.day && clock.minutes >= minutesOf(settings.brief.time)) {
+      state.reviewDay = clock.day
+      reports.push(await deliver(store, channels, reviewMessage(store, ended, now, lang), ended.length, now))
     }
   }
   // Forget what was sent for items closed a week ago.

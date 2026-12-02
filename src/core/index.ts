@@ -26,7 +26,8 @@ export {
   addSeries, describeActiveSeries, describeSeries, resolveSeries, stopSeries, tickManual, upcoming,
   type ResolvedSeries, type SeriesInput,
 } from './manual.ts'
-export { DEFAULT_DEMOTION, isActive, isDemoted, setStatusByUser, snoozeByUser, type DemotionPolicy } from './matters.ts'
+export { DEFAULT_DEMOTION, heldRules, holdBack, holdRule, isActive, isDemoted, setStatusByUser, snoozeByUser, type DemotionPolicy } from './matters.ts'
+export { buildReview, PERIODS, periodsEndingOn, periodSpan, recordSync, reviewHeadline, reviewText, spanLabel, type Period, type ReviewData } from './review.ts'
 export { CATEGORIES, CATEGORY_LABELS, DEFAULT_LEAD_DAYS, REPEATS, type Category, type Repeat } from './recur.ts'
 export { MishuStore, type Matter, type MatterStatus, type Note, type NoteAiState, type NotePatch, type NoteSend, type NoteStatus, type Series } from './store.ts'
 export { addDays, dayOf, formatMoment } from './time.ts'

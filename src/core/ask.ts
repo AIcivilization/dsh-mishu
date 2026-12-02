@@ -17,6 +17,7 @@ import { mailReportKey, type MailSyncReport } from './mail/sync.ts'
 import { isActive } from './matters.ts'
 import { CATEGORY_LABELS, describeRepeat, occurrence, remindDay, type Category } from './recur.ts'
 import type { Matter, MishuStore } from './store.ts'
+import { buildReview, reviewText, type Period } from './review.ts'
 import { dayOf, formatMoment } from './time.ts'
 import { ACTION_LABELS, compareTriaged, triage, URGENCY_LABELS } from './triage.ts'
 import { watchById, watchReportKey } from './watch/source.ts'
@@ -26,6 +27,7 @@ export type AskRequest =
   | { kind: 'matter'; id: number }
   | { kind: 'series'; id: number }
   | { kind: 'summary' }
+  | { kind: 'review'; period: Period; offset: number }
   | { kind: 'github-error' }
   | { kind: 'mail-error'; accountId: number }
   | { kind: 'mail-setup'; preset: string; error?: string }
@@ -159,6 +161,14 @@ export function buildAsk(store: MishuStore, request: AskRequest, options: AskOpt
         }
       }
       return text + toolsHint(lang)
+    }
+
+    case 'review': {
+      const review = buildReview(store, { now, lang, period: request.period, offset: request.offset })
+      const intro = zh
+        ? `下面是小秘书对「${review.label}」的回顾，数字都是按固定规则从记事本里数出来的。请用几段话帮我总结：这段时间我处理得怎么样、和上一段比有什么变化；哪些事拖着、该先怎么处理；小秘书做错的地方是偶然还是规则有问题，要不要让某条规则以后先问我。只根据下面的内容说，拿不准的地方直接说拿不准。\n\n`
+        : `Below is the secretary's look back at "${review.label}"; the numbers are counted from its notebook by fixed rules. In a few paragraphs: how did I do and what changed from the period before; what is dragging and what to do first; are the secretary's mistakes one-offs or a rule that is wrong, and should a rule ask me first from now on. Only go by what is below, and say plainly where you are unsure.\n\n`
+      return intro + reviewText(review, lang) + toolsHint(lang)
     }
 
     case 'github-error': {

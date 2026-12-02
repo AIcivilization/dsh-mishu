@@ -17,7 +17,7 @@ import {
   addDays, addSeries, bi, deleteFeishu, deliver, FEISHU_WEBHOOK, notifySettings, NOTIFY_REPORT_KEY, saveFeishu, saveNotifySettings, testMessage, buildAsk, buildBoard, buildDetail, dayOf, deleteGithubToken, deleteMailAccount, describeMailError, MishuError, describeSeries, detectLang, errorText, GitHubClient,
   MAIL_PRESETS, mailReportKey, NEW_TOKEN_URL, normalizePassword, providerMismatch, resolveSeries, saveGithubToken, saveMailAccount, saveSettings, secretAccount, secretEnvName,
   sanitizeFilename, uniqueFilename, mishuPaths, parseAddressList, replyTargets, forwardSubject, replySubject,
-  setStatusByUser, snoozeByUser, stopSeries, tickManual,
+  setStatusByUser, snoozeByUser, stopSeries, tickManual, buildReview, holdRule, PERIODS, type Period,
   type AskRequest, type BoardData, type ChannelId, type DeviceState, type NotifySettings, type Category, type Lang, type MailAccount, type MailMarkAction, type MailSyncReport, type MishuStore, type SeriesInput, type UserSettings,
   deleteWatch, describeKeywords, describeWatch, parseKeywords, readWatchBody, resolveWatch, saveWatch, watchById, watchReportKey, watchSources, type WatchInput, type WatchReport, type WatchSource,
   describeFeedback, feedbackRepoChoices, FEEDBACK_MAX_REPOS, FEEDBACK_MAX_INTERVAL, FEEDBACK_MIN_INTERVAL, FEEDBACK_REPORT_KEY, saveFeedbackSettings, type FeedbackInput, type FeedbackReport,
@@ -126,6 +126,12 @@ export function apiHandlers(runtime: Runtime, clock: () => number = Date.now): R
     })
   }
 
+  const review = (store: MishuStore, body: Body, lang: Lang) => {
+    const period = (PERIODS as readonly string[]).includes(String(body.period)) ? body.period as Period : 'week'
+    const offset = Number.isInteger(body.offset) && Number(body.offset) >= 0 ? Math.min(Number(body.offset), 520) : 0
+    return buildReview(store, { now: clock(), lang, period, offset })
+  }
+
   /** The account a request means: `id` when given, the only one when there is one. */
   const mailAccount = (body: Body, lang: Lang): MailAccount => pickAccount(runtime.accounts(), Number(body.account ?? body.id) || undefined, lang)
 
@@ -214,6 +220,22 @@ export function apiHandlers(runtime: Runtime, clock: () => number = Date.now): R
       return { board: board(need(lang), lang) }
     },
 
+    /** Looking back: `period` is week, month or quarter; `offset` 0 is the one you are in. */
+    '/review': async (body) => {
+      const lang = langOf(body)
+      return { review: review(need(lang), body, lang) }
+    },
+
+    /** "Ask me first" for one rule (or let it close things again); answers with the fresh review. */
+    '/rule/hold': async (body) => {
+      const lang = langOf(body)
+      const store = need(lang)
+      const reason = String(body.reason ?? '')
+      if (!/^[a-z][a-z0-9-]{0,63}$/.test(reason)) throw new ApiError(lang === 'zh' ? '不认识这条规则' : 'Unknown rule')
+      holdRule(store, reason, body.hold === true, clock())
+      return { review: review(store, body, lang) }
+    },
+
     '/sync': async (body) => {
       const lang = langOf(body)
       await runtime.syncAll()
@@ -278,7 +300,7 @@ export function apiHandlers(runtime: Runtime, clock: () => number = Date.now): R
     '/ask': async (body) => {
       const lang = langOf(body)
       const ask = (body.ask ?? {}) as Partial<AskRequest> & Record<string, unknown>
-      const kinds = ['matter', 'series', 'summary', 'github-error', 'mail-error', 'mail-setup', 'watch-error', 'watch-setup']
+      const kinds = ['matter', 'series', 'summary', 'review', 'github-error', 'mail-error', 'mail-setup', 'watch-error', 'watch-setup']
       if (typeof ask.kind !== 'string' || !kinds.includes(ask.kind)) throw new ApiError(lang === 'zh' ? '不认识要问什么' : 'Unknown question')
       const request = {
         kind: ask.kind,
@@ -286,6 +308,7 @@ export function apiHandlers(runtime: Runtime, clock: () => number = Date.now): R
         ...ask.accountId === undefined ? {} : { accountId: Number(ask.accountId) },
         ...ask.preset === undefined ? {} : { preset: String(ask.preset) },
         ...ask.watchId === undefined ? {} : { watchId: Number(ask.watchId) },
+        ...ask.kind === 'review' ? { period: (PERIODS as readonly string[]).includes(String(ask.period)) ? ask.period : 'week', offset: Number.isInteger(ask.offset) && Number(ask.offset) >= 0 ? Number(ask.offset) : 0 } : {},
         ...typeof ask.error === 'string' && ask.error !== '' ? { error: ask.error.slice(0, 1000) } : {},
       } as AskRequest
       const prompt = buildAsk(need(lang), request, { now: clock(), lang, markRead: runtime.settings().markRead, accounts: runtime.accounts() })

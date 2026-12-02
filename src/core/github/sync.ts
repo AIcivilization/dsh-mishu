@@ -9,7 +9,7 @@
 
 import { applyVerdict, closeReadElsewhere, mapLimit } from '../fold.ts'
 import { bi, type Bi } from '../i18n.ts'
-import { isDemoted, type DemotionPolicy } from '../matters.ts'
+import { holdBack, type DemotionPolicy } from '../matters.ts'
 import type { MishuStore } from '../store.ts'
 import type { GitHubClient, Notification } from './client.ts'
 import { gatherFacts, Lookups } from './facts.ts'
@@ -76,19 +76,7 @@ export async function syncGithub(options: GithubSyncOptions): Promise<GithubSync
       const key = discussionMatterKey(store, n.repository.full_name, n.subject.title)
       if (key !== undefined) v = { ...v, matterKey: key, kind: 'discussion' }
     }
-    if (v.status === 'done' && isDemoted(store, v.reason, options.demotion)) {
-      const demoted = bi(`「${v.reason}」这条规则被你纠正得多，已降级，先交给你看`, `the "${v.reason}" rule was corrected often and is demoted, so this is handed to you`)
-      v = {
-        ...v,
-        status: 'open',
-        note: v.note === null ? demoted : bi(`${v.note.zh}（${demoted.zh}）`, `${v.note.en} (${demoted.en})`),
-        explain: {
-          ...v.explain,
-          why: bi(`${v.explain.why.zh}（${demoted.zh}。）`, `${v.explain.why.en} (${demoted.en}.)`),
-          fix: bi('规则认为它已经结束，但这条规则最近错得多：打开确认一下，确实结束了就点"办完了"。', 'The rule says it is over, but this rule has been wrong often lately: check, and mark it done if it really is.'),
-        },
-      }
-    }
+    v = holdBack(store, v, options.demotion)
     return { n, v }
   })
   report.checkFailures = judged.filter(x => x.v.reason === 'check-failed').length

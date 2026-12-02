@@ -253,5 +253,37 @@ export const STYLES = `
 .mishu-mail-attachment{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;background:${LAYER2};border-radius:6px;padding:4px 8px;margin-bottom:4px;word-break:break-all}
 .mishu-mail-text{white-space:pre-wrap;word-break:break-word;font:inherit;font-size:13px;line-height:1.6;margin:10px 0 0;padding-top:10px;border-top:1px solid ${LINE};max-height:52vh;overflow:auto}
 @media (max-width:820px){.mishu-digest-row{grid-template-columns:auto 1fr auto}.mishu-digest-what{grid-column:1/-1;white-space:normal}.mishu-card-why{display:none}.mishu-title{gap:8px}.mishu-brand{margin-right:4px}.mishu-brand span{display:none}.mishu-main-nav{margin-left:0}.mishu-workspace-intro{flex-direction:column;gap:8px}.mishu-workspace-tools{width:100%;justify-content:space-between}.mishu-board-toolbar{gap:8px}.mishu-source-filter{margin-left:auto}.mishu-grid5{grid-template-columns:repeat(2,minmax(0,1fr))}.mishu-mail-body{grid-template-columns:1fr}.mishu-mail-folders{flex-direction:row;flex-wrap:wrap;align-items:center}}
+.mishu-review{max-width:980px}
+.mishu-review-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.mishu-review-step{display:flex;align-items:center;gap:4px}
+.mishu-review-step .mishu-btn{font-size:15px;line-height:1;padding:3px 8px}
+.mishu-review-label{font-weight:600;min-width:10em;text-align:center}
+.mishu-review-headline{font-size:15px;font-weight:600;margin:4px 0 14px}
+.mishu-review-section{background:${LAYER1};border-radius:12px;padding:10px 14px 12px;margin-bottom:12px}
+.mishu-review-section h2{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;margin:0 0 8px}
+.mishu-review-count{font-size:11px;line-height:17px;padding:0 7px;border-radius:999px;border:1px solid ${DANGER};color:${DANGER};font-weight:400}
+.mishu-review-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.mishu-review-stat{display:flex;flex-direction:column;gap:1px;background:${LAYER2};border-radius:8px;padding:8px 10px;min-width:0}
+.mishu-review-stat b{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.2}
+.mishu-review-stat span{font-size:12px;color:${MUTED}}
+.mishu-review-stat small{font-size:11px;color:${FAINT}}
+.mishu-review-stat.warn b{color:${WARN}}
+.mishu-review-line{margin:4px 0;color:${MUTED}}
+.mishu-review-line span{color:${TEXT};font-weight:600;margin-right:2px}
+.mishu-review-group h3{font-size:13px;font-weight:600;color:${MUTED};margin:10px 0 4px}
+.mishu-review-group:first-of-type h3{margin-top:2px}
+.mishu-review-items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.mishu-review-items li{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:3px 0;border-bottom:1px solid ${LINE}}
+.mishu-review-items li:last-child{border-bottom:0}
+.mishu-review-name{font-weight:600}
+.mishu-review-name a{color:inherit;text-decoration:none}
+.mishu-review-name a:hover{text-decoration:underline}
+.mishu-review-detail{color:${MUTED};min-width:0;overflow-wrap:anywhere}
+.mishu-review-why{color:${FAINT};margin-left:auto;font-size:12px}
+.mishu-review-items .mishu-btn{margin-left:auto}
+.mishu-review-state{font-size:11px;line-height:17px;padding:0 6px;border-radius:999px;border:1px solid ${LINE_STRONG};color:${MUTED};margin-left:auto}
+.mishu-review-state.on{border-color:${WARN};color:${WARN}}
+.mishu-review-rules .mishu-btn{margin-left:0}
+@media (max-width:720px){.mishu-review-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mishu-review-label{min-width:0}.mishu-review-why{margin-left:0}}
 @media (max-width:520px){.mishu-page{padding:14px 12px 24px}.mishu-main-nav{order:3;width:100%;margin-left:0}.mishu-tabs{flex:1}.mishu-tabs button{flex:1}.mishu-settings-nav{margin-left:auto}.mishu-title>.mishu-dsh-wrap{order:4;margin-left:0}.mishu-board-toolbar{align-items:stretch}.mishu-status-tabs{width:100%;justify-content:stretch}.mishu-status-tabs button{flex:1;justify-content:center;padding-inline:5px}.mishu-source-filter{margin-left:0}.mishu-source-filter select{max-width:none}.mishu-board-toolbar .mishu-add-toggle{margin-left:auto}.mishu-welcome{padding:22px 16px}.mishu-welcome .mishu-actions{flex-direction:column}.mishu-welcome .mishu-actions button{width:100%}}
 `
