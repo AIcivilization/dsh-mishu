@@ -32,16 +32,17 @@ test('the board splits matters into to handle, keeping and done for you', async 
   const store = await seeded()
   const board = buildBoard(store, { now: NOW, lang: 'zh', github: GITHUB })
 
-  assert.deepEqual(board.columns.handle.map(c => c.title), [
-    '交房租',
-    'upstream-org/demo-list#104 Add entry #104',
-    'example-org/demo-lib#8 Issue #8',
-    'example-org/demo-app · e2e 在 feature-y 上失败',
-    'example-org/demo-stale · CI 在 main 上失败',
-    '关掉 fork example-org/demo-fork 的 Actions（或删掉这个 fork）',
-    'example-org/demo-lib · Roadmap ideas',
+  // Most urgent first: people waiting and the overdue rent today, broken builds this week, the rest no rush.
+  assert.deepEqual(board.columns.handle.map(c => [c.title, c.urgency, c.action, c.why]), [
+    ['upstream-org/demo-list#104 Add entry #104', 'today', 'reply', '有人在等你，今天刚来'],
+    ['example-org/demo-lib#8 Issue #8', 'today', 'reply', '有人在等你，今天刚来'],
+    ['交房租', 'today', 'do', '已经过期 2 天'],
+    ['example-org/demo-stale · CI 在 main 上失败', 'week', 'fix', '坏了不会自己好，这周修掉'],
+    ['example-org/demo-app · e2e 在 feature-y 上失败', 'week', 'fix', '坏了不会自己好，这周修掉'],
+    ['example-org/demo-lib · Roadmap ideas', 'later', 'look', '有空看一眼'],
+    ['关掉 fork example-org/demo-fork 的 Actions（或删掉这个 fork）', 'later', 'fyi', '知道就行，不用做什么'],
   ])
-  const rent = board.columns.handle[0]!
+  const rent = board.columns.handle.find(c => c.title === '交房租')!
   assert.equal(rent.tone, 'danger')
   assert.match(rent.meta, /10-19 到期 · 已过 2 天/)
   assert.deepEqual(rent.actions, ['done', 'snooze', 'dismiss'])
@@ -58,7 +59,21 @@ test('the board splits matters into to handle, keeping and done for you', async 
     ['已被取代', 4], ['已恢复', 3], ['已关闭', 2], ['已合并', 2], ['只是通知', 1], ['分支已删除', 1],
   ])
   assert.deepEqual(board.metrics, { handle: 7, overdue: 1, dueSoon: 1, closedToday: 13, shadow: 14 })
-  assert.equal(board.summary, '有 7 件要你处理，其中 1 件已经过期，先看「交房租」。今天替你关掉了 13 件，理由都在右栏。')
+  assert.equal(board.summary, '今天 3 件急事 · 这周 2 件 · 不急 2 件 · 今天替你关掉 13 件。先办：demo-list #104（有人在等你，今天刚来）、demo-lib #8（有人在等你，今天刚来）、交房租（已经过期 2 天）。')
+
+  // The digest: one row per kind of action, most urgent rows first, no owner said twice.
+  assert.equal(board.digest.headline, '今天 3 件急事 · 这周 2 件 · 不急 2 件 · 今天替你关掉 13 件')
+  assert.deepEqual(board.digest.counts, { today: 3, week: 2, later: 2 })
+  assert.deepEqual(board.digest.rows.map(r => [r.label, r.urgency, r.count, r.kinds.map(k => `${k.label} ${k.count}`).join('、')]), [
+    ['有人等你回', 'today', 2, 'GitHub · 等你审查 1、GitHub · @了你 1'],
+    ['要你办', 'today', 1, '交代的事 · 账单 1'],
+    ['要你修', 'week', 2, 'GitHub · CI 还在失败 2'],
+    ['要你看一眼', 'later', 1, 'GitHub · 规则还不认识 1'],
+    ['知道就行', 'later', 1, 'GitHub · fork 跑上游的定时任务 1'],
+  ])
+  assert.deepEqual(board.digest.rows[2]!.items.map(i => [i.name, i.detail]), [['demo-stale', 'CI 在 main 上失败'], ['demo-app', 'e2e 在 feature-y 上失败']])
+  assert.deepEqual(board.digest.rows[1]!.items.map(i => [i.name, i.detail]), [['交房租', '已经过期 2 天']])
+  assert.equal(board.digest.rows[0]!.items[0]!.name, 'demo-list #104')
   assert.equal(board.sources.github.state, 'ok')
 })
 
@@ -73,7 +88,7 @@ test('a snoozed matter moves to "keeping" and comes back on its day', async () =
   assert.deepEqual(board.columns.remember[0]!.actions, ['unsnooze', 'done'])
   board = buildBoard(store, { now: at('2026-10-22'), lang: 'en', github: GITHUB })
   assert.ok(board.columns.handle.some(c => c.id === fork.id), 'back on the list on the 22nd')
-  assert.match(board.summary, /^\d+ to handle/)
+  assert.match(board.summary, /^(\d+ for today|Nothing urgent today)/)
 })
 
 test('the API answers with the fresh board and explains failures in the caller\'s language', async () => {

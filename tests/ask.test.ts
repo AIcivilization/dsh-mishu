@@ -67,10 +67,13 @@ test('+AI asks the right question for closed and snoozed items and for things yo
 test('+AI on the summary lists what needs you, in order', async () => {
   const store = await seeded()
   const prompt = buildAsk(store, { kind: 'summary' }, opts('zh'))
-  assert.match(prompt, /^这是小秘书看板上现在要我处理的 7 件事。帮我排个先后/)
+  assert.match(prompt, /^请先逐条用中文说清下面每件待处理事项/)
+  assert.match(prompt, /清单共 7 件：/)
+  // Same order as the board, each with its level and the reason for it.
   const rent = prompt.split('\n').find(l => l.includes('交房租'))!
-  assert.match(rent, /^- #\d+ 交房租（2026-10-19 到期）：2026-10-19（周一）到期，已经过了 2 天。备注：转给房东。/)
-  assert.ok(prompt.indexOf('交房租') < prompt.indexOf('demo-fork'), 'overdue things you told it come first')
+  assert.match(rent, /^- #\d+ \[今天 · 要你办 · 已经过期 2 天\] /)
+  assert.ok(prompt.indexOf('交房租') < prompt.indexOf('demo-fork'), 'overdue things you told it come before what only informs')
+  assert.ok(prompt.indexOf('[今天 · 有人等你回') < prompt.indexOf('[这周 · 要你修'), 'today before this week')
   const empty = MishuStore.open(':memory:')
   assert.match(buildAsk(empty, { kind: 'summary' }, opts('en')), /^My secretary board has nothing for me to handle right now/)
 })

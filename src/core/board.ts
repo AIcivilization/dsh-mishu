@@ -19,6 +19,7 @@ import { watchReportKey, type WatchReport } from './watch/source.ts'
 import { CATEGORY_LABELS, describeRepeat, occurrence, remindDay, type Category } from './recur.ts'
 import type { Matter, MishuStore } from './store.ts'
 import { addDays, dayOf, dayStart, daysBetween, formatMoment, relativeDay, weekday } from './time.ts'
+import { ACTION_LABELS, ACTIONS, compareTriaged, moreUrgent, triage, URGENCIES, type Action, type Triage, type Urgency } from './triage.ts'
 
 export type CardAction = 'open' | 'done' | 'snooze' | 'dismiss' | 'unsnooze' | 'reopen' | 'stop'
 
@@ -36,6 +37,39 @@ export interface BoardCard {
   actions: CardAction[]
   /** What this is, why it is here (or why it was closed), what to do. */
   explain: CardExplain | null
+  /** On "to handle": what it asks of you, how soon, and why that soon. */
+  action?: Action
+  urgency?: Urgency
+  why?: string
+}
+
+/** One thing named in the digest: short enough to read at a glance, no owner repeated. */
+export interface DigestItem {
+  id: number
+  name: string
+  detail: string | null
+  urgency: Urgency
+}
+
+/** One kind of action in the digest, with the sorts of things in it and the first few. */
+export interface DigestRow {
+  action: Action
+  label: string
+  /** The most urgent level in this row. */
+  urgency: Urgency
+  count: number
+  /** "GitHub · CI 还在失败 2", "交代的事 · 账单 1". */
+  kinds: Array<{ label: string; count: number }>
+  items: DigestItem[]
+}
+
+/** The top of the board: one line of counts, then one row per kind of action. */
+export interface Digest {
+  headline: string
+  counts: Record<Urgency, number>
+  rows: DigestRow[]
+  /** Put off, or waiting for the other side: out of sight until their day. */
+  waiting: number
 }
 
 export interface DoneGroup {
@@ -48,6 +82,7 @@ export interface BoardData {
   lang: Lang
   at: number
   summary: string
+  digest: Digest
   metrics: { handle: number; overdue: number; dueSoon: number; closedToday: number; shadow: number }
   sources: {
     github: { state: 'off' | 'never' | 'ok' | 'error'; text: string }
@@ -77,6 +112,71 @@ export interface BoardOptions {
 
 const zhOr = (lang: Lang, zh: string, en: string) => (lang === 'zh' ? zh : en)
 
+/**
+ * How the digest names one thing. GitHub: the repo without its owner and the
+ * number ("demo-app #12"), with what is left of the title as detail (the repo
+ * taken out, so it is never said twice). Others: the title itself.
+ */
+function digestName(m: Matter, lang: Lang): { name: string; detail: string | null } {
+  const title = decode(m.title, lang)
+  if (m.source !== 'github') {
+    return { name: shortTitle(title, 22), detail: null }
+  }
+  const repo = githubRepo(m.url)
+  if (repo === undefined) return { name: shortTitle(title, 22), detail: null }
+  const short = repo.split('/')[1]!
+  const number = /\/(?:issues|pull|discussions)\/(\d+)/.exec(m.url ?? '')?.[1]
+  const rest = title.split(repo).join('').replace(/^#\d+\s*/, '').replace(/^\s*·\s*/, '').replace(/\s+/g, ' ').trim()
+  return { name: number === undefined ? short : `${short} #${number}`, detail: rest === '' ? null : shortTitle(rest, 24) }
+}
+
+/** "GitHub · CI 还在失败", "交代的事 · 账单", "邮件 · 账单". */
+function kindLabel(m: Matter, lang: Lang): string {
+  if (m.source === 'manual') {
+    const category = CATEGORY_LABELS[m.kind as Category]
+    return `${zhOr(lang, '交代的事', 'Told me')} · ${category === undefined ? m.kind : category[lang]}`
+  }
+  const where = m.source === 'mail' ? zhOr(lang, '邮件', 'Mail') : m.source === 'watch' ? zhOr(lang, '关注', 'Watching') : 'GitHub'
+  return `${where} · ${reasonLabel(m.reason, lang)}`
+}
+
+/** The digest: what each kind of action holds, most urgent kinds first within the fixed order. */
+function buildDigest(triaged: Array<{ m: Matter; t: Triage }>, waiting: number, closedToday: number, lang: Lang): Digest {
+  const counts: Record<Urgency, number> = { today: 0, week: 0, later: 0 }
+  for (const { t } of triaged) counts[t.urgency]++
+  const rows: DigestRow[] = []
+  for (const action of ACTIONS) {
+    const mine = triaged.filter(x => x.t.action === action)
+    if (mine.length === 0) continue
+    const kinds = new Map<string, number>()
+    for (const { m } of mine) kinds.set(kindLabel(m, lang), (kinds.get(kindLabel(m, lang)) ?? 0) + 1)
+    rows.push({
+      action,
+      label: ACTION_LABELS[action][lang],
+      urgency: mine.map(x => x.t.urgency).reduce(moreUrgent),
+      count: mine.length,
+      kinds: [...kinds.entries()].map(([label, count]) => ({ label, count })),
+      // Something you told it has no detail of its own: its why ("overdue 2 days") says the most.
+      items: mine.slice(0, 3).map(({ m, t }) => {
+        const named = digestName(m, lang)
+        return { id: m.id, name: named.name, detail: named.detail ?? (m.source === 'manual' ? t.why[lang] : null), urgency: t.urgency }
+      }),
+    })
+  }
+  // Rows by how urgent they are, keeping the fixed order of actions among equals.
+  rows.sort((a, b) => URGENCIES.indexOf(a.urgency) - URGENCIES.indexOf(b.urgency) || ACTIONS.indexOf(a.action) - ACTIONS.indexOf(b.action))
+  const parts = [
+    counts.today > 0 ? zhOr(lang, `今天 ${counts.today} 件急事`, `${counts.today} for today`) : zhOr(lang, '今天没有急事', 'nothing urgent today'),
+    ...counts.week > 0 ? [zhOr(lang, `这周 ${counts.week} 件`, `${counts.week} this week`)] : [],
+    ...counts.later > 0 ? [zhOr(lang, `不急 ${counts.later} 件`, `${counts.later} no rush`)] : [],
+    ...closedToday > 0 ? [zhOr(lang, `今天替你关掉 ${closedToday} 件`, `closed ${closedToday} for you today`)] : [],
+  ]
+  const headline = triaged.length === 0 && closedToday === 0
+    ? zhOr(lang, '现在没有要你处理的事', 'Nothing needs you right now')
+    : parts.join(' · ').replace(/^./, c => c.toUpperCase())
+  return { headline, counts, rows, waiting }
+}
+
 function githubRepo(url: string | null): string | undefined {
   if (url === null) return undefined
   try {
@@ -90,21 +190,6 @@ function githubRepo(url: string | null): string | undefined {
 function shortTitle(title: string, max = 34): string {
   const chars = Array.from(title)
   return chars.length > max ? `${chars.slice(0, max).join('')}…` : title
-}
-
-/** A short, concrete name for the summary: source/repository, reason, and title. */
-function summaryItem(m: Matter, lang: Lang): string {
-  const title = shortTitle(decode(m.title, lang))
-  if (m.source === 'manual') return zhOr(lang, `待办「${title}」`, `To-do “${title}”`)
-
-  const reason = reasonLabel(m.reason, lang)
-  if (m.source === 'github') {
-    const repo = githubRepo(m.url)
-    const source = repo === undefined ? 'GitHub' : `GitHub ${repo}`
-    return zhOr(lang, `${source}·${reason}「${title}」`, `${source} · ${reason}: “${title}”`)
-  }
-  const source = m.source === 'mail' ? zhOr(lang, '邮件', 'Mail') : zhOr(lang, '关注页', 'Watch')
-  return zhOr(lang, `${source}·${reason}「${title}」`, `${source} · ${reason}: “${title}”`)
 }
 
 function dueText(due: string, today: string, lang: Lang): string {
@@ -155,7 +240,9 @@ export function buildBoard(store: MishuStore, options: BoardOptions): BoardData 
   const { now, lang } = options
   const today = dayOf(now)
   const open = sortOpen(store.openMatters())
-  const handle = open.filter(m => isActive(m, today))
+  // To handle, in the order that matters: how soon, what kind of action, who waited longest.
+  const triaged = open.filter(m => isActive(m, today)).map(m => ({ m, t: triage(m, today, now) })).sort(compareTriaged)
+  const handle = triaged.map(x => x.m)
   const snoozed = open.filter(m => !isActive(m, today)).sort((a, b) => (a.snoozeUntil ?? '').localeCompare(b.snoozeUntil ?? ''))
 
   // Every active series whose next occurrence is not on the list yet.
@@ -223,21 +310,12 @@ export function buildBoard(store: MishuStore, options: BoardOptions): BoardData 
         ? { state: 'error', text: zhOr(lang, `GitHub 同步失败：${last.error.zh}`, `GitHub sync failed: ${last.error.en}`) }
         : { state: 'ok', text: zhOr(lang, `GitHub ${formatMoment(last.at, now)} 同步`, `GitHub synced ${formatMoment(last.at, now)}`) }
 
-  const parts: string[] = []
-  if (handle.length === 0) parts.push(zhOr(lang, '现在没有要你处理的事。', 'Nothing needs you right now.'))
-  else {
-    const first = decode(handle[0]!.title, lang)
-    const sample = handle.slice(0, 3).map(m => summaryItem(m, lang)).join(lang === 'zh' ? '；' : '; ')
-    const more = handle.length > 3
-      ? zhOr(lang, `；还有 ${handle.length - 3} 件`, `; and ${handle.length - 3} more`)
-      : ''
-    parts.push(zhOr(
-      lang,
-      `有 ${handle.length} 件待处理${overdue > 0 ? `，其中 ${overdue} 件已过期` : ''}：${sample}${more}。先看「${first}」。`,
-      `${handle.length} to handle${overdue > 0 ? `, ${overdue} overdue` : ''}: ${sample}${more}. Start with “${first}”.`,
-    ))
-  }
-  if (closedToday > 0) parts.push(zhOr(lang, `今天替你关掉了 ${closedToday} 件，理由都在右栏。`, `Closed ${closedToday} for you today; the reasons are on the right.`))
+  const digest = buildDigest(triaged, snoozed.length, closedToday, lang)
+  // One sentence for the brief and notifications: the counts, then what is due today by name.
+  const todays = triaged.filter(x => x.t.urgency === 'today').slice(0, 3)
+    .map(({ m, t }) => { const n = digestName(m, lang); return zhOr(lang, `${n.name}（${t.why.zh}）`, `${n.name} (${t.why.en})`) })
+  const parts: string[] = [zhOr(lang, `${digest.headline}。`, `${digest.headline}.`)]
+  if (todays.length > 0) parts.push(zhOr(lang, `先办：${todays.join('、')}。`, `First: ${todays.join('; ')}.`))
   if (github.state === 'error') parts.push(zhOr(lang, 'GitHub 这次没同步成。', 'The last GitHub sync failed.'))
   for (const box of mail.filter(b => b.state === 'error')) parts.push(zhOr(lang, `邮箱「${box.label}」这次没收成。`, `Mail "${box.label}" could not be checked.`))
   for (const box of watch.filter(b => b.state === 'error')) parts.push(zhOr(lang, `关注「${box.label}」这次没读成。`, `Watch "${box.label}" could not be read.`))
@@ -246,12 +324,13 @@ export function buildBoard(store: MishuStore, options: BoardOptions): BoardData 
     lang,
     at: now,
     summary: parts.join(lang === 'zh' ? '' : ' '),
+    digest,
     metrics: { handle: handle.length, overdue, dueSoon, closedToday, shadow },
     sources: { github, manual: { series: store.activeSeries().length }, mail, watch },
     markRead: options.github.markRead,
     toolbar: { updateButton: options.updateButton ?? true },
     columns: {
-      handle: handle.map(m => matterCard(store, m, today, now, lang, 'handle')),
+      handle: triaged.map(({ m, t }) => ({ ...matterCard(store, m, today, now, lang, 'handle'), action: t.action, urgency: t.urgency, why: t.why[lang] })),
       remember: [...snoozed.map(m => matterCard(store, m, today, now, lang, 'remember')), ...seriesCards.map(s => s.card)],
       done: { total: doneGroups.reduce((n, g) => n + g.items.length, 0), groups: doneGroups },
     },

@@ -55,6 +55,18 @@ dsh plugin --profile <name> add dsh-mishu
 | **邮件** | 查看邮箱文件夹、搜索和阅读邮件；按需标记、移动、存附件、写信或管理草稿 |
 | **设置** | 集中管理来源、提醒规则与渠道、需要确认的操作、语言和数据存储 |
 
+**看板顶部是"今日要点"**：一行总览（今天几件急事、这周几件、不急几件、今天替你关掉几件），下面每类事一行，点哪一行就跳到下面那一组。事项按"要你做什么"分五类，来源只是标签：
+
+| 类别 | 里面是什么 |
+|---|---|
+| 有人等你回 | 仓库反馈、请你 review、@ 你、指派给你；真人写给你的信、会议邀请 |
+| 要你修 | CI 失败、私下的漏洞报告 |
+| 要你办 | 你交代的事（账单、续费、证件）、你答应过要看的反馈、账单邮件 |
+| 要你看一眼 | 对方说已解决、你的 PR 有动态、关注的网页有变化、规则还不认识的 |
+| 知道就行 | fork 跑上游的定时任务、订阅和自动邮件、验证码 |
+
+急缓分三档，规则固定、每张卡片都写着为什么：**今天**（有人在等你、漏洞报告、今天到期或已过期、你答应的事到期了、会议邀请）、**这周**（CI 失败、3 天内到期、对方说已解决）、**不急**（其余只是让你知道的）。"要你处理"里的卡片也按同样的类别分组，最急的在最上面；分类和定级都在本机按规则算，不经过模型。
+
 看板里可以直接完成、忽略或稍后提醒；事项卡片会说明原因和建议下一步。拖到「替你办了」可标记完成，拖到「我记着」可稍后处理。恢复已关闭的事项也会作为纠错记录。
 
 在 DSH 对话里也能直接查和改事项：`/mishu` 看简报，`/mishu 同步` 立即同步，`/mishu 完成 <编号>`、`/mishu 忽略 <编号>` 或 `/mishu 恢复 <编号>` 更新状态；`/mishu 交代` 查看已交代的周期事项，`/mishu 停止 <编号>` 停止后续提醒。新提醒直接用自然语言交代，确认审批卡片后保存。
@@ -173,6 +185,8 @@ Open **Secretary** from DSH's sidebar, then:
 | **Notes** | Capture in the centered composer; browse small cards and open one for full editing |
 | **Mail** | Browse folders, search and read messages, and manage drafts or requested actions |
 | **Settings** | Configure sources, alert rules and channels, approval boundaries, language and storage |
+
+**The top of the board is a digest**: one line of counts (for today, this week, no rush, closed for you today), then one row per kind of action; a row takes you to its group of cards. Items are sorted by what they ask of you, with the source as a label: *waiting on you* (repo feedback, review requests, mentions, assignments, a person's mail, invites), *to fix* (failing CI, private vulnerability reports), *to do* (what you told it, promises you made, bills), *to glance at* (solved-by-them, PR activity, watched pages, what the rules do not know) and *just so you know* (fork schedules, newsletters, automated mail, codes). Three levels by fixed rules, each card saying why: **today** (someone waiting, a vulnerability report, due today or overdue, a promise come due, an invite), **this week** (failing CI, due within 3 days, solved by them) and **no rush**. "To handle" is grouped the same way, most urgent first; all of it is computed locally by rules, never by a model.
 
 Cards explain why an item is waiting and suggest the next step. Mark it done, dismiss it, or snooze it. Dragging a card to another column changes its status; reopening a closed item records a correction.
 

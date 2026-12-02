@@ -10,7 +10,6 @@
  */
 
 import { buildDetail, type MatterDetail } from './board.ts'
-import { sortOpen } from './brief.ts'
 import type { GithubSyncReport, MarkReadMode } from './github/sync.ts'
 import { MishuError, bi, decode, type Lang } from './i18n.ts'
 import { presetById, type MailAccount } from './mail/account.ts'
@@ -19,6 +18,7 @@ import { isActive } from './matters.ts'
 import { CATEGORY_LABELS, describeRepeat, occurrence, remindDay, type Category } from './recur.ts'
 import type { Matter, MishuStore } from './store.ts'
 import { dayOf, formatMoment } from './time.ts'
+import { ACTION_LABELS, compareTriaged, triage, URGENCY_LABELS } from './triage.ts'
 import { watchById, watchReportKey } from './watch/source.ts'
 import type { WatchReport } from './watch/source.ts'
 
@@ -131,7 +131,10 @@ export function buildAsk(store: MishuStore, request: AskRequest, options: AskOpt
 
     case 'summary': {
       const today = dayOf(now)
-      const open = sortOpen(store.openMatters()).filter(m => isActive(m, today))
+      // Same order as the board, with the level and its reason, so the ranking starts from the rules.
+      const triaged = store.openMatters().filter(m => isActive(m, today)).map(m => ({ m, t: triage(m, today, now) })).sort(compareTriaged)
+      const open = triaged.map(x => x.m)
+      const level = new Map(triaged.map(({ m, t }) => [m.id, `${URGENCY_LABELS[t.urgency][lang]} · ${ACTION_LABELS[t.action][lang]} · ${t.why[lang]}`]))
       if (open.length === 0) {
         return zh ? '小秘书看板上现在没有要我处理的事。帮我想想，有没有什么到期的、该续费的、该回复的事情我可能漏交代了？' : 'My secretary board has nothing for me to handle right now. Help me think: is there anything due, up for renewal or waiting for a reply that I may have forgotten to tell it about?'
       }
@@ -143,7 +146,7 @@ export function buildAsk(store: MishuStore, request: AskRequest, options: AskOpt
         const explain = detail?.explain
         const due = m.dueDay === null ? '' : (zh ? `；${m.dueDay} 到期` : `; due ${m.dueDay}`)
         const link = explain?.link?.url ?? m.url
-        text += `\n\n- #${m.id} [${sourceContext(m, lang)} · ${detail?.reason ?? ''}] ${decode(m.title, lang)}${due}`
+        text += `\n\n- #${m.id} [${level.get(m.id)}] [${sourceContext(m, lang)} · ${detail?.reason ?? ''}] ${decode(m.title, lang)}${due}`
         text += lines(zh ? '  是什么：' : '  What: ', explain?.what)
         text += lines(zh ? '  为什么待处理：' : '  Why it needs attention: ', explain?.why)
         text += lines(zh ? '  建议：' : '  Suggested next step: ', explain?.fix)

@@ -5,7 +5,7 @@ import type {
   DraftView, MailBody, MailFolder, MailListPage, MailMarkResult, MailSearchResult, MailSummary,
 } from '../core/index.ts'
 
-export type { BoardCard, BoardData, CardAction, DoneGroup, MatterDetail } from '../core/board.ts'
+export type { BoardCard, BoardData, CardAction, Digest, DoneGroup, MatterDetail } from '../core/board.ts'
 export type { DraftView, MailBody, MailFolder, MailListPage, MailMarkResult, MailSearchResult, MailSummary } from '../core/index.ts'
 
 export interface NewItem {

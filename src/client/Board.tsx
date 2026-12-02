@@ -9,8 +9,8 @@
  * never a local guess.
  */
 
-import { useCallback, useEffect, useState } from 'react'
-import { mishuApi, pluginUpdateApi, restartApi, type BoardCard, type BoardData, type CardAction, type MatterDetail, type NewItem, type PluginUpdateReport } from './api.ts'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { mishuApi, pluginUpdateApi, restartApi, type BoardCard, type BoardData, type CardAction, type Digest, type MatterDetail, type NewItem, type PluginUpdateReport } from './api.ts'
 import { AskAI, type OpenChat } from './AskAI.tsx'
 import { cardText } from './cardText.ts'
 import { CopyButton } from './Copy.tsx'
@@ -107,6 +107,29 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
     setOpenCard(current => (current === key ? undefined : key))
   }
 
+  /** From the digest: show "to handle", every source, and bring that kind of action into view. */
+  const pick = (action: string) => {
+    setStatus('handle')
+    setSource('all')
+    setOpenCard(undefined)
+    requestAnimationFrame(() => document.getElementById(`mishu-group-${action}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
+
+  /** "To handle" in groups by kind of action, in the order the cards already come (most urgent first). */
+  const groupByAction = (items: BoardCard[]) => {
+    const groups: Array<{ action: string; label: string; items: BoardCard[] }> = []
+    for (const item of items) {
+      const action = item.action ?? 'look'
+      let group = groups.find(g => g.action === action)
+      if (group === undefined) {
+        group = { action, label: board?.digest.rows.find(r => r.action === action)?.label ?? t.actionLabels[action as keyof typeof t.actionLabels] ?? action, items: [] }
+        groups.push(group)
+      }
+      group.items.push(item)
+    }
+    return groups
+  }
+
   const card = (item: BoardCard, column: Column) => (
     <Card
       key={cardKey(item)}
@@ -194,7 +217,8 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
       {tab === 'settings' || tab === 'mail' || tab === 'notes' ? null : <>
       {error === undefined ? null : <div className="mishu-error">{t.failed}{error}</div>}
       <div className="mishu-workspace-intro">
-        <p className="mishu-summary">{board.summary} <AskAI topic={{ kind: 'summary' }} lang={lang} locale={locale} openChat={openChat} compact /></p>
+        <DigestView digest={board.digest} lang={lang} onPick={pick}
+          askAI={<AskAI topic={{ kind: 'summary' }} lang={lang} locale={locale} openChat={openChat} compact />} />
         {metrics.dueSoon > 0 ? <span className="mishu-due-soon">{t.metricSoon}<b>{metrics.dueSoon}</b></span> : null}
         <div className="mishu-workspace-tools">
           <details className="mishu-source-health">
@@ -249,7 +273,12 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
             <p className="mishu-hint">{t.doneHint}</p>
           </>
         ) : status === 'handle' ? (
-          columns.handle.length > 0 ? columns.handle.map(item => card(item, 'handle')) : isFirstRun ? (
+          columns.handle.length > 0 ? groupByAction(columns.handle).map(group => (
+            <div key={group.action} id={`mishu-group-${group.action}`} className="mishu-handle-group">
+              <h3>{group.label}<span>{group.items.length}</span></h3>
+              {group.items.map(item => card(item, 'handle'))}
+            </div>
+          )) : isFirstRun ? (
             <div className="mishu-welcome">
               <div className="mishu-welcome-mark" aria-hidden="true">✦</div>
               <h2>{t.welcomeTitle}</h2>
@@ -329,7 +358,9 @@ function Card({ item, column, lang, locale, busy, label, openChat, open, onToggl
         }}
       >
         <span className="mishu-caret" aria-hidden="true" />
+        {item.urgency === undefined ? null : <span className={`mishu-urgency ${item.urgency}`}>{t.urgency[item.urgency]}</span>}
         <span className="mishu-card-title">{item.title}</span>
+        {item.why === undefined ? null : <span className="mishu-card-why">{item.why}</span>}
       </div>
       {open ? (
         <div className="mishu-card-body">
@@ -628,4 +659,38 @@ async function reconnect(locale: () => string): Promise<boolean> {
     }
   }
   return false
+}
+
+/**
+ * The top of the board: one line of counts, then one row per kind of action
+ * with its level (a dot and the word, not colour alone), the sorts of things
+ * in it and the first few by name. A row brings its group of cards into view.
+ */
+function DigestView({ digest, lang, onPick, askAI }: { digest: Digest; lang: UiLang; onPick: (action: string) => void; askAI: ReactNode }) {
+  const t = TEXT[lang]
+  return (
+    <div className="mishu-digest">
+      <div className="mishu-digest-head">{digest.headline} {askAI}</div>
+      {digest.rows.length === 0 ? null : (
+        <ul className="mishu-digest-rows">
+          {digest.rows.map(row => {
+            const kinds = row.kinds.map(k => (k.count > 1 ? `${k.label} ${k.count}` : k.label)).join(lang === 'zh' ? '，' : ', ')
+            const named = row.items.map(i => (i.detail === null ? i.name : lang === 'zh' ? `${i.name}（${i.detail}）` : `${i.name} (${i.detail})`)).join(' · ')
+            const more = row.count > row.items.length ? (lang === 'zh' ? ' …' : ' …') : ''
+            return (
+              <li key={row.action}>
+                <button type="button" className={`mishu-digest-row ${row.urgency}`} title={t.digestJump} onClick={() => onPick(row.action)}>
+                  <span className="mishu-digest-level"><i aria-hidden="true" />{t.urgency[row.urgency]}</span>
+                  <span className="mishu-digest-label">{row.label}</span>
+                  <span className="mishu-digest-count">{row.count}</span>
+                  <span className="mishu-digest-what">{kinds}{named === '' ? '' : ` — ${named}${more}`}</span>
+                </button>
+              </li>
+            )
+          })}
+          {digest.waiting > 0 ? <li className="mishu-digest-waiting">{t.digestWaiting(digest.waiting)}</li> : null}
+        </ul>
+      )}
+    </div>
+  )
 }
