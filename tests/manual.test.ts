@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { renderBrief } from '../src/core/brief.ts'
 import { addSeries, describeSeries, resolveSeries, stopSeries, tickManual, upcoming } from '../src/core/manual.ts'
 import { setStatusByUser } from '../src/core/matters.ts'
+import { manualExplain } from '../src/core/explain.ts'
 import { MishuStore } from '../src/core/store.ts'
 import { dayOf } from '../src/core/time.ts'
 import { addApproval } from '../src/dsh/tools.ts'
@@ -51,13 +52,29 @@ test('acceptance: rent on the 15th appears on the 12th, closes when paid, and co
   assert.deepEqual(store.openMatters().map(m => m.dueDay), ['2026-12-15'])
 })
 
-test('an unpaid month stays on the list as overdue next to the new one', () => {
+test('an unpaid month folds into the new one: one card per series, the earlier period said on it', () => {
   const store = MishuStore.open(':memory:')
   tellAndTick(store, { title: '交房租', due: '2026-11-15', repeat: 'monthly', category: 'bill' }, at('2026-10-21'))
   tickManual(store, '2026-12-12', at('2026-12-12'))
-  assert.deepEqual(store.openMatters().map(m => m.dueDay), ['2026-11-15', '2026-12-15'])
-  assert.match(renderBrief(store, { now: at('2026-12-12'), lang: 'zh' }), /交房租 · 2026-11-15（周日）到期，已过 27 天 ⚠/)
-  assert.match(renderBrief(store, { now: at('2026-12-12'), lang: 'en' }), /To handle \(2\)\n#1 \[Noted·Bill\] 交房租 · 2026-11-15 \(Sun\) due, 27 days overdue ⚠/)
+  assert.deepEqual(store.openMatters().map(m => m.dueDay), ['2026-12-15'])
+  const november = store.mattersOfSource('manual').find(m => m.dueDay === '2026-11-15')!
+  assert.equal(november.status, 'done')
+  assert.equal(november.closedBy, 'rule')
+  assert.equal(november.reason, 'manual-rolled')
+  const december = store.openMatters()[0]!
+  assert.match(manualExplain(store, december, '2026-12-12', at('2026-12-12'), 'zh').why, /之前 11-15 那期也没标完成，已经并到这一张/)
+  assert.match(renderBrief(store, { now: at('2026-12-12'), lang: 'zh' }), /交房租 · 2026-12-15/)
+})
+
+test('a period you reopened by hand stays open next to the new one, and counts as a correction', () => {
+  const store = MishuStore.open(':memory:')
+  tellAndTick(store, { title: '交房租', due: '2026-11-15', repeat: 'monthly', category: 'bill' }, at('2026-10-21'))
+  tickManual(store, '2026-12-12', at('2026-12-12'))
+  const november = store.mattersOfSource('manual').find(m => m.dueDay === '2026-11-15')!
+  const change = setStatusByUser(store, november.id, 'open', at('2026-12-12'))
+  assert.equal(change?.corrected, 'manual-rolled')
+  tickManual(store, '2026-12-13', at('2026-12-13'))
+  assert.deepEqual(store.openMatters().map(m => m.dueDay).sort(), ['2026-11-15', '2026-12-15'])
 })
 
 test('something already due is on the list at once', () => {

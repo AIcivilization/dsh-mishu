@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { REASON_LABELS, renderBrief, renderClosed } from '../src/core/brief.ts'
 import { GitHubClient, type Notification } from '../src/core/github/client.ts'
-import { findRunLink, parseCheckSuiteTitle, type Facts } from '../src/core/github/facts.ts'
+import { compareVersions, findRunLink, parseCheckSuiteTitle, type Facts } from '../src/core/github/facts.ts'
 import { judge } from '../src/core/github/rules.ts'
 import { syncGithub } from '../src/core/github/sync.ts'
 import { decode } from '../src/core/i18n.ts'
@@ -223,6 +223,23 @@ test('a feature branch is not superseded by main; a release tag is', () => {
   assert.equal(verdict.reason, 'ci-failing')
   assert.match(verdict.note!.zh, /最近 7 天失败了 3 次/)
   assert.match(verdict.note!.en, /3 failures in the last 7 days/)
+})
+
+test('release tags compare by number, not by text', () => {
+  assert.ok(compareVersions('v1.16.5', 'v1.4.1') > 0)
+  assert.ok(compareVersions('v1.16.4', 'v1.16.5') < 0)
+  assert.equal(compareVersions('1.2', 'v1.2.0'), 0)
+})
+
+test('an old release tag folds into a later tag that also ran, failing or not', () => {
+  const n = notification('CheckSuite', 'Publish workflow run failed for v1.4.1 branch')
+  const laterAlsoRed: Facts = { repo, ci: { workflow: 'Publish', ref: 'v1.4.1', failedAt: 0, recentFailures: 1, repoFailures: 4, latestSameRef: run('v1.4.1', 'failure', 1), newerElsewhere: run('v1.16.5', 'failure', 9), newerTag: run('v1.16.5', 'failure', 9) } }
+  const verdict = judge(n, laterAlsoRed)
+  assert.equal(verdict.status, 'done')
+  assert.equal(verdict.reason, 'tag-moved-on')
+  assert.match(verdict.explain.why.zh, /要修的只剩最新的那一个/)
+  const newest: Facts = { repo, ci: { workflow: 'Publish', ref: 'v1.16.5', failedAt: 0, recentFailures: 1, repoFailures: 4, latestSameRef: run('v1.16.5', 'failure', 9) } }
+  assert.equal(judge(n, newest).reason, 'ci-failing', 'the newest tag is still yours to fix')
 })
 
 test('open PRs and issues keep why they need you', () => {

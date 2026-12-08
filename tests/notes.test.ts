@@ -3,8 +3,9 @@ import { test } from 'node:test'
 import {
   applyOrganise, captureNote, exportNotesMarkdown, MAX_NOTE_TEXT, markOrganiseFailed, newNoteId,
   normalizeOrganise, noteTitle, noteToSeries, noteView, pendingNotes, purgeNote, recordNoteSend,
-  renderNoteDelivery, setNoteStatus, updateNote,
+  isAutoReminder, remindDatedNotes, renderNoteDelivery, setNoteStatus, updateNote,
 } from '../src/core/notes/note.ts'
+import { tickManual } from '../src/core/manual.ts'
 import {
   classifyByRule, detectDueHint, findSimilar, NOTE_CATEGORIES, resolveDueAt, similarity,
 } from '../src/core/notes/rules.ts'
@@ -291,22 +292,75 @@ test('a date already in the past does not become a reminder', () => {
 
 // ── a note becoming a reminder ──────────────────────────────
 
-test('a note becomes a reminder only when asked, and links both ways', () => {
+test('a note that names a real day goes on the board by itself, and links both ways', () => {
   const db = store()
-  const note = captureNote(db, { text: '护照 2027-03-10 到期' }, at('2026-11-15')).note
-  assert.equal(note.seriesId, null, 'capturing alone creates no reminder')
-
-  const result = noteToSeries(db, note.id, {}, at('2026-11-15'))
-  assert.equal(db.noteById(note.id)!.seriesId, result.seriesId)
-  assert.equal(db.seriesById(result.seriesId)!.firstDue, '2027-03-10')
-  assert.equal(db.seriesById(result.seriesId)!.leadDays, DEFAULT_LEAD_DAYS.other,
+  const captured = captureNote(db, { text: '护照 2027-03-10 到期' }, at('2026-11-15'))
+  const note = captured.note
+  assert.notEqual(note.seriesId, null, 'one place to write things down: the date makes a reminder')
+  assert.equal(note.rev, 1, 'the words did not change, so neither does rev')
+  assert.deepEqual(captured.reminder, { seriesId: note.seriesId, due: '2027-03-10' })
+  assert.equal(isAutoReminder(db, note), true)
+  const series = db.seriesById(note.seriesId!)!
+  assert.equal(series.firstDue, '2027-03-10')
+  assert.equal(series.repeat, 'none')
+  assert.equal(series.leadDays, DEFAULT_LEAD_DAYS.other,
     'a note does not claim to be a document: the model may place it, a note may not guess')
+})
+
+test('a note without a real day makes nothing: "改天" or a day gone by stays a plain note', () => {
+  const db = store()
+  assert.equal(captureNote(db, { text: '改天把书架整理一下' }, at('2026-11-15')).note.seriesId, null)
+  assert.equal(captureNote(db, { text: '2026-10-01 的会' }, at('2026-11-15')).note.seriesId, null)
+})
+
+test('editing the date moves the reminder a note made; trashing the note takes it away', () => {
+  const db = store()
+  const note = captureNote(db, { text: '2027-03-10 交报告' }, at('2026-11-15')).note
+  const first = note.seriesId!
+  const moved = updateNote(db, note.id, { rev: note.rev, text: '2027-04-01 交报告' }, at('2026-11-16'))
+  assert.notEqual(moved.seriesId, null)
+  assert.notEqual(moved.seriesId, first)
+  assert.equal(db.seriesById(first)!.active, false, 'the old day is stopped')
+  assert.equal(db.seriesById(moved.seriesId!)!.firstDue, '2027-04-01')
+
+  const plain = updateNote(db, note.id, { rev: moved.rev, text: '交报告，日子再定' }, at('2026-11-17'))
+  assert.equal(plain.seriesId, null, 'no day left: no reminder')
+
+  const again = captureNote(db, { text: '2027-05-01 续签' }, at('2026-11-17')).note
+  const sid = again.seriesId!
+  tickManual(db, '2027-04-30', at('2027-04-30'))
+  assert.equal(db.openMatters().filter(m => m.seriesId === sid).length, 1, 'on the board by now')
+  setNoteStatus(db, again.id, 'deleted', at('2027-04-30'))
+  assert.equal(db.openMatters().filter(m => m.seriesId === sid).length, 0, 'trashed note, card gone')
+  assert.equal(db.noteById(again.id)!.seriesId, null)
+})
+
+test('a reminder you set up by hand is never moved by editing the note', () => {
+  const db = store()
+  const note = captureNote(db, { text: '随便记一句' }, at('2026-11-15')).note
+  const made = noteToSeries(db, note.id, { due: '2027-01-01' }, at('2026-11-15'))
+  const current = db.noteById(note.id)!
+  const edited = updateNote(db, note.id, { rev: current.rev, text: '2027-02-02 再看' }, at('2026-11-16'))
+  assert.equal(edited.seriesId, made.seriesId)
+  setNoteStatus(db, note.id, 'deleted', at('2026-11-16'))
+  assert.equal(db.seriesById(made.seriesId)!.active, true)
+})
+
+test('notes written before this got their reminders once, and only for days still ahead', () => {
+  const db = store()
+  const old = captureNote(db, { text: '写点东西' }, at('2026-11-15')).note
+  db.updateNote(old.id, { dueDay: '2027-01-10' }, at('2026-11-15'))
+  const gone = captureNote(db, { text: '写点别的' }, at('2026-11-15')).note
+  db.updateNote(gone.id, { dueDay: '2026-11-01' }, at('2026-11-15'))
+  assert.equal(remindDatedNotes(db, at('2026-11-15')), 1)
+  assert.notEqual(db.noteById(old.id)!.seriesId, null)
+  assert.equal(db.noteById(gone.id)!.seriesId, null)
+  assert.equal(remindDatedNotes(db, at('2026-11-15')), 0, 'only once')
 })
 
 test('a note cannot become two reminders', () => {
   const db = store()
   const note = captureNote(db, { text: '2027-03-10 到期' }, at('2026-11-15')).note
-  noteToSeries(db, note.id, {}, at('2026-11-15'))
   assert.throws(() => noteToSeries(db, note.id, {}, at('2026-11-15')), /already a reminder/)
 })
 

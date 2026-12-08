@@ -25,6 +25,7 @@ test('every reason that can stand on "to handle" has a kind of action and a leve
   const closing = new Set<string>([
     ...CLOSING_REASONS, 'read-on-github', 'feedback-answered', 'feedback-merged', 'feedback-unwatched', 'feedback-their-turn', 'feedback-assigned',
     'feedback-security-handled', 'done-by-you', 'dismissed-by-you', 'read-in-mail', 'account-removed', 'watch-removed',
+    'manual-rolled', 'note-changed',
   ])
   const unplaced = Object.keys(REASON_LABELS).filter(reason => !closing.has(reason)).filter((reason) => {
     // The fallback is "look · later"; a reason that lands there must mean it.
@@ -43,6 +44,7 @@ test('people waiting, vulnerability reports, due today and promises come due are
   assert.deepEqual(of({ reason: 'mail-invite', source: 'mail' }), ['reply', 'today', '会议邀请，要给个答复'])
   assert.deepEqual(of({ reason: 'manual', source: 'manual', dueDay: '2026-11-28' }), ['do', 'today', '已经过期 3 天'])
   assert.deepEqual(of({ reason: 'manual', source: 'manual', dueDay: TODAY }), ['do', 'today', '今天到期'])
+  assert.deepEqual(of({ reason: 'manual', source: 'manual', dueDay: '2026-11-24' }), ['do', 'today', '已经过期 7 天'])
 })
 
 test('broken builds, bills within days and glances worth taking are this week; the rest no rush', () => {
@@ -56,6 +58,11 @@ test('broken builds, bills within days and glances worth taking are this week; t
   assert.deepEqual(of({ reason: 'fork-upstream-schedule' }), ['fyi', 'later', '知道就行，不用做什么'])
   assert.deepEqual(of({ reason: 'mail-newsletter', source: 'mail' }), ['fyi', 'later', '知道就行，不用做什么'])
   assert.deepEqual(of({ reason: 'something-new-and-unknown' }), ['look', 'later', '有空看一眼'], 'unknown reasons still land somewhere')
+})
+
+test('overdue more than a week drops to this week and asks whether it was done', () => {
+  assert.deepEqual(of({ reason: 'manual', source: 'manual', dueDay: '2026-11-23' }), ['do', 'week', '过期 8 天了，办了就标一下'])
+  assert.deepEqual(of({ reason: 'manual', source: 'manual', dueDay: '2026-10-18' }), ['do', 'week', '过期 44 天了，办了就标一下'])
 })
 
 test('the order: level, then kind of action, then the earliest due and the longest wait', () => {

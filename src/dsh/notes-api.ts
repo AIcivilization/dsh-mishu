@@ -128,6 +128,7 @@ export function noteHandlers(deps: NoteApiDeps): Record<string, Handler> {
         rule: result.rule,
         duplicate: result.duplicate,
         due: result.due,
+        reminder: result.reminder,
       }
     },
 

@@ -12,6 +12,7 @@ import {
   CATEGORIES, CATEGORY_LABELS, DEFAULT_LEAD_DAYS, checkRule, describeRepeat, occurrence, remindDay,
   type Category, type Repeat,
 } from './recur.ts'
+import { isDemoted } from './matters.ts'
 import type { Matter, MishuStore, Series } from './store.ts'
 import { daysBetween, relativeDay, weekday } from './time.ts'
 
@@ -155,7 +156,53 @@ export function tickManual(store: MishuStore, today: string, now: number): Matte
       store.advanceSeries(series.id, k, active, now)
     }
   }
+  rollPeriods(store, now)
   return created
+}
+
+export const ROLLED = 'manual-rolled'
+
+/**
+ * One card per series: when a new period of something repeating comes up
+ * while an earlier one is still open ("宽带费" for November and December),
+ * the earlier one folds into the newest. It is closed by a rule, so it shows
+ * under "done for you" with the reason, and reopening it counts as a
+ * correction like any other rule. A period you reopened yourself is left
+ * alone, and so is everything while the rule is demoted or held.
+ */
+export function rollPeriods(store: MishuStore, now: number): number {
+  if (isDemoted(store, ROLLED)) return 0
+  const bySeries = new Map<number, Matter[]>()
+  for (const m of store.openMatters()) {
+    if (m.source !== 'manual' || m.seriesId === null || m.dueDay === null) continue
+    const list = bySeries.get(m.seriesId) ?? []
+    list.push(m)
+    bySeries.set(m.seriesId, list)
+  }
+  let rolled = 0
+  for (const list of bySeries.values()) {
+    if (list.length < 2) continue
+    list.sort((a, b) => b.dueDay!.localeCompare(a.dueDay!))
+    const newest = list[0]!
+    for (const old of list.slice(1)) {
+      if (old.overrideAt !== null && old.reason === 'reopened') continue
+      store.transaction(() => {
+        store.updateMatter(old.id, { status: 'done', closedBy: 'rule', closedAt: now, reason: ROLLED }, now)
+        store.bumpRule(ROLLED, 'fired')
+        store.log(now, 'manual-rolled', { id: old.id, into: newest.id, due: old.dueDay })
+      })
+      rolled++
+    }
+  }
+  return rolled
+}
+
+/** Earlier periods of the same series that were folded into this one and are still not marked done. */
+export function rolledInto(store: MishuStore, m: Matter): Matter[] {
+  if (m.seriesId === null || m.dueDay === null) return []
+  return store.mattersOfSource('manual')
+    .filter(x => x.seriesId === m.seriesId && x.reason === ROLLED && x.status === 'done' && x.dueDay !== null && x.dueDay < m.dueDay!)
+    .sort((a, b) => a.dueDay!.localeCompare(b.dueDay!))
 }
 
 export interface Upcoming {

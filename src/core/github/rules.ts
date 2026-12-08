@@ -39,7 +39,7 @@ export interface Verdict {
 }
 
 /** Reasons that close a matter because the facts show nothing is left to do. */
-export const CLOSING_REASONS = ['merged', 'closed', 'recovered', 'superseded', 'ref-gone', 'info-release'] as const
+export const CLOSING_REASONS = ['merged', 'closed', 'recovered', 'superseded', 'tag-moved-on', 'ref-gone', 'info-release'] as const
 
 const ago = (ms: number) => shortDay(ms)
 const quote = (c: CommentFact) => bi(`${c.author}（${shortDay(c.at)}）：「${c.excerpt}」`, `${c.author} (${shortDay(c.at)}): "${c.excerpt}"`)
@@ -92,6 +92,26 @@ function ciVerdict(repo: string, defaultBranch: string, ci: CiFacts, base: Pick<
         ),
         fix: null,
         link: { label: bi('看后来通过的运行', 'See the later passing run'), url: newer.url },
+      },
+    }
+  }
+  // An old release tag is never re-run: once a later tag has run, only that
+  // one can still need fixing, so the old failure folds into it.
+  if (VERSION_REF.test(ci.ref) && ci.newerTag !== undefined) {
+    const newer = ci.newerTag
+    const day = ago(newer.at)
+    const failed = newer.conclusion !== 'success'
+    return {
+      ...base, url: newer.url, status: 'done', reason: 'tag-moved-on',
+      note: bi(`后来的 ${newer.ref} 在 ${day} 也跑过了${failed ? '（也失败了，看那一张）' : ''}`, `the later ${newer.ref} ran on ${day}${failed ? ' (it failed too; see that card)' : ''}`),
+      explain: {
+        what,
+        why: bi(
+          `${ci.ref} 是旧版本的 tag，tag 不会再重跑；之后的 ${newer.ref} 在 ${day} 已经跑过${failed ? '，也失败了。要修的只剩最新的那一个，旧 tag 这张就收起来了' : '了'}。`,
+          `${ci.ref} is an old release tag, and tags are never re-run; the later ${newer.ref} ran on ${day}${failed ? ' and failed too. Only the newest one can still be fixed, so this old one is folded away' : ''}.`,
+        ),
+        fix: null,
+        link: { label: bi('看后来那次运行', 'See the later run'), url: newer.url },
       },
     }
   }

@@ -7,6 +7,7 @@
  */
 
 import type { Explain } from './github/rules.ts'
+import { rolledInto } from './manual.ts'
 import { type Bi, type Lang } from './i18n.ts'
 import { CATEGORY_LABELS, occurrence, type Category } from './recur.ts'
 import type { Matter, MishuStore } from './store.ts'
@@ -18,6 +19,9 @@ export interface CardExplain {
   fix: string | null
   link?: { label: string; url: string }
 }
+
+/** Overdue longer than this, a reminder stops being "today" and asks whether it was done already. */
+export const LONG_OVERDUE_DAYS = 7
 
 const zhOr = (lang: Lang, zh: string, en: string) => (lang === 'zh' ? zh : en)
 
@@ -69,6 +73,15 @@ export function manualExplain(store: MishuStore, m: Matter, today: string, now: 
       : n === 0
         ? zhOr(lang, `今天（${due}）到期。${note}`, `It is due today (${due}).${note}`)
         : zhOr(lang, `${due}（${wd}）到期，还有 ${n} 天。${note}`, `It is due ${due} (${wd}), in ${n} days.${note}`)
+  }
+  const rolled = rolledInto(store, m)
+  if (rolled.length > 0) {
+    const days = rolled.map(r => r.dueDay!.slice(5)).join(zhOr(lang, '、', ', '))
+    why += zhOr(lang, `之前 ${days} 那${rolled.length > 1 ? '几' : ''}期也没标完成，已经并到这一张：如果也还没办，一起办掉。`,
+      ` The earlier period${rolled.length > 1 ? 's' : ''} (${days}) were not marked done either and are folded in here: settle them together if they are still open.`)
+  }
+  if (due !== null && daysBetween(today, due) < -LONG_OVERDUE_DAYS) {
+    why += zhOr(lang, '过了这么久，可能已经办了，只是没点：办了就点"办完了"。', ' After this long it may already be done and just not marked: if so, mark it done.')
   }
   if (m.snoozeUntil !== null && m.snoozeUntil > today) {
     why += zhOr(lang, `你说了"明天再说"，${m.snoozeUntil} 会回到"要你处理"。`, ` You put it off; it comes back on ${m.snoozeUntil}.`)

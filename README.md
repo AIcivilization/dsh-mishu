@@ -11,7 +11,7 @@
 [![No telemetry](https://img.shields.io/badge/telemetry-none-success)](docs/调研与设计.md#用户数据安全)
 [![DSH Plugin Hub](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/aicivilization/dsh-mishu)
 
-**面向开发者和维护者的跨来源秘书。**把 GitHub、邮箱、网页关注、提醒和随手记放进一个工作台，持续归并成少量清楚的待办：该你处理的浮上来，已解决的收起来，你交代过的事按时回来。
+**替你盯着、记着、办掉的小秘书。**GitHub、邮箱、网页关注、账单和到期事项、随手贴，都收在一个工作台里，持续归并成少量清楚的待办：该你处理的浮上来，已解决的收起来，同一件事只留一张卡，你记下的事按时回来。
 
 [中文](#中文) · [English](#english)
 
@@ -50,13 +50,13 @@ dsh plugin --profile <name> add dsh-mishu
 
 | 页签 | 用途 |
 |---|---|
-| **看板** | 按「要你处理 / 我记着 / 替你办了」查看事项；可按 GitHub、邮件、关注网址等来源筛选 |
-| **随手贴** | 一张可拖动、可缩放的大桌面，正中是输入框；每记一条，输入框上方多一张邮票似的小卡片，同时贴一张中卡片到桌面上。中卡片按住哪儿都能拖，点一下打开大卡片，可编辑、设提醒、归档或投递到对话 |
+| **工作台** | 按「要你处理 / 我记着 / 替你办了」查看事项；可按 GitHub、邮件、关注网址等来源筛选；「记一件事」写一句话，带上日子就按时提醒 |
+| **随手贴** | 一张可拖动、可缩放的大桌面，正中是输入框；每记一条，输入框上方多一张邮票似的小卡片，同时贴一张中卡片到桌面上。写了日子的便签自动放到工作台提醒你。中卡片按住哪儿都能拖，点一下打开大卡片，可编辑、设提醒、归档或投递到对话 |
 | **邮件** | 查看邮箱文件夹、搜索和阅读邮件；按需标记、移动、存附件、写信或管理草稿 |
 | **回顾** | 按周、月、季度往回看：做了什么、什么还拖着、小秘书做错了什么 |
-| **设置** | 集中管理来源、提醒规则与渠道、需要确认的操作、语言和数据存储 |
+| **设置** | 集中管理来源、提醒规则与渠道、需要确认的操作、语言和数据存储；最下面是「DSH 维护」（更新插件、重启 DSH） |
 
-**看板顶部是"今日要点"**：一行总览（今天几件急事、这周几件、不急几件、今天替你关掉几件），下面每类事一行，点哪一行就跳到下面那一组。事项按"要你做什么"分五类，来源只是标签：
+**工作台顶部是"今日要点"**：一行总览（今天几件急事、这周几件、不急几件、今天替你关掉几件），下面一排小标签，每类事一个，点一下跳到那一组；「另有 N 件在『我记着』」点一下就切过去。事项按"要你做什么"分五类，来源只是标签：
 
 | 类别 | 里面是什么 |
 |---|---|
@@ -66,7 +66,9 @@ dsh plugin --profile <name> add dsh-mishu
 | 要你看一眼 | 对方说已解决、你的 PR 有动态、关注的网页有变化、规则还不认识的 |
 | 知道就行 | fork 跑上游的定时任务、订阅和自动邮件、验证码 |
 
-急缓分三档，规则固定、每张卡片都写着为什么：**今天**（有人在等你、漏洞报告、今天到期或已过期、你答应的事到期了、会议邀请）、**这周**（CI 失败、3 天内到期、对方说已解决）、**不急**（其余只是让你知道的）。"要你处理"里的卡片也按同样的类别分组，最急的在最上面；分类和定级都在本机按规则算，不经过模型。
+急缓分三档，规则固定、每张卡片都写着为什么：**今天**（有人在等你、漏洞报告、今天到期或过期一周以内、你答应的事到期了、会议邀请）、**这周**（CI 失败、3 天内到期、过期超过一周的——多半已经办了只是没点、对方说已解决）、**不急**（其余只是让你知道的）。
+
+同一件事只留一张卡：每月、每年重复的事，新一期到了上期还没标完成，上期并进新的这张，卡片上写着「之前那期也没标完成」；发版 tag 上的 CI 失败，后来的 tag 跑过之后旧 tag 那张就收起，只留最新的。并掉的都在「替你办了」里，并错了点「恢复」，这条规则会记下这次纠正。"要你处理"里的卡片也按同样的类别分组，最急的在最上面；分类和定级都在本机按规则算，不经过模型。
 
 **「回顾」按周、月、季度往回看**，左右箭头翻到上一段：
 
@@ -77,7 +79,7 @@ dsh plugin --profile <name> add dsh-mishu
 
 数字全部按固定规则从本机记事本里数出来；点 +AI 可以让模型把它写成一段话。每周一、每月 1 号、每季度第一天，在每日简报的时间推一句话总结，可以在设置里分别关掉。
 
-看板里可以直接完成、忽略或稍后提醒；事项卡片会说明原因和建议下一步。拖到「替你办了」可标记完成，拖到「我记着」可稍后处理。恢复已关闭的事项也会作为纠错记录。
+看板里可以直接完成、忽略或稍后提醒，「办完了」排在最前；事项卡片会说明原因和建议下一步。拖到「替你办了」可标记完成，拖到「我记着」可稍后处理。恢复已关闭的事项也会作为纠错记录。
 
 在 DSH 对话里也能直接查和改事项：`/mishu` 看简报，`/mishu 同步` 立即同步，`/mishu 完成 <编号>`、`/mishu 忽略 <编号>` 或 `/mishu 恢复 <编号>` 更新状态；`/mishu 交代` 查看已交代的周期事项，`/mishu 停止 <编号>` 停止后续提醒。新提醒直接用自然语言交代，确认审批卡片后保存。
 
@@ -102,7 +104,8 @@ dsh plugin --profile <name> add dsh-mishu
 
 #### 提醒与随手贴
 
-- 在 DSH 对话里说「护照 2027 年 3 月 10 日到期」或「每月 15 号交房租」。小秘书会提取日期和重复方式，先弹出审批卡片，确认后才保存；到期后事项进入看板。
+- **记一件事只要一句话。**在工作台点「记一件事」、在随手贴里写、或者按 `Alt+Space`，都是同一个地方：原话存进随手贴；规则认出了具体日子（「周四前」「12月20日」「2027-03-10」），就自动放到工作台，到日子提醒。改了便签里的日期，提醒跟着改；把便签扔进废纸篓，提醒也撤掉。「改天」「尽快」这种认不出具体日子的，只存成便签，不会瞎猜。
+- 每月、每年重复的事，在工作台「记一件事」下面点「用详细表单」，或在 DSH 对话里说「每月 15 号交房租」：小秘书提取日期和重复方式，先弹出审批卡片，确认后才保存。
 - 随手贴支持 `Alt+Space` 快速唤起。页面是一张无限桌面：正中写字台（日期、一排小卡片、输入框，Enter 记下、Shift+Enter 换行）；一条便签一张邮票大小的小卡片，鼠标移上去放大一倍，点一下把它贴到桌面上或拿下来；新记的直接贴上去。桌面上的中卡片按住任意位置拖动，空白处拖动平移桌面，滚轮平移，Ctrl/⌘+滚轮缩放，拖出一定范围有弹性阻力、松手会弹回来，不会把桌面拖丢；首次打开有一条可关闭的操作提示；右下角可缩放、回到中间、自动排整齐；位置存在本地数据库里。关闭「让 AI 整理便签」时，旁边会给一个跳到设置页对应开关的按钮。点一下中卡片打开完整编辑卡片；支持搜索、归档、提醒、投递到对话和 Markdown 导出。
 - 便签分类和日期识别先用规则；可选 AI 整理默认关闭。关闭时便签原文不会发送给模型。
 
@@ -160,7 +163,7 @@ GitHub token 按优先级从环境变量、设置页登录/粘贴的 token、`gh
 
 ## English
 
-**A cross-source secretary for developers and maintainers.** dsh-mishu brings GitHub, email, watched pages, reminders and quick notes into one workspace. It turns incoming signals into a short, actionable list: surface what needs you, close what is resolved, and bring back the things you asked it to remember.
+**A secretary that watches, remembers and gets things done for you.** dsh-mishu brings GitHub, email, watched pages, bills and due dates, and quick notes into one workspace. It turns incoming signals into a short, actionable list: surface what needs you, close what is resolved, keep one card per thing, and bring back what you wrote down on its day.
 
 ### The simple model
 
@@ -191,13 +194,13 @@ Open **Secretary** from DSH's sidebar, then:
 
 | Tab | Use it for |
 |---|---|
-| **Board** | Review matters by status and filter by source |
-| **Notes** | Capture in the centered composer; browse small cards and open one for full editing |
+| **Work** | Review matters by status and filter by source; "Note something" takes one line, and a day in it makes a reminder |
+| **Notes** | Capture in the centered composer; a note with a day in it goes on the board by itself; browse small cards and open one for full editing |
 | **Mail** | Browse folders, search and read messages, and manage drafts or requested actions |
 | **Review** | Look back over a week, month or quarter: what happened, what is dragging, what the secretary got wrong |
-| **Settings** | Configure sources, alert rules and channels, approval boundaries, language and storage |
+| **Settings** | Configure sources, alert rules and channels, approval boundaries, language and storage; DSH maintenance (update plugins, restart DSH) sits at the bottom |
 
-**The top of the board is a digest**: one line of counts (for today, this week, no rush, closed for you today), then one row per kind of action; a row takes you to its group of cards. Items are sorted by what they ask of you, with the source as a label: *waiting on you* (repo feedback, review requests, mentions, assignments, a person's mail, invites), *to fix* (failing CI, private vulnerability reports), *to do* (what you told it, promises you made, bills), *to glance at* (solved-by-them, PR activity, watched pages, what the rules do not know) and *just so you know* (fork schedules, newsletters, automated mail, codes). Three levels by fixed rules, each card saying why: **today** (someone waiting, a vulnerability report, due today or overdue, a promise come due, an invite), **this week** (failing CI, due within 3 days, solved by them) and **no rush**. "To handle" is grouped the same way, most urgent first; all of it is computed locally by rules, never by a model.
+**The top of the board is a digest**: one line of counts (for today, this week, no rush, closed for you today), then a row of small tags, one per kind of action, each taking you to its group of cards. Items are sorted by what they ask of you, with the source as a label: *waiting on you* (repo feedback, review requests, mentions, assignments, a person's mail, invites), *to fix* (failing CI, private vulnerability reports), *to do* (what you told it, promises you made, bills), *to glance at* (solved-by-them, PR activity, watched pages, what the rules do not know) and *just so you know* (fork schedules, newsletters, automated mail, codes). Three levels by fixed rules, each card saying why: **today** (someone waiting, a vulnerability report, due today or overdue up to a week, a promise come due, an invite), **this week** (failing CI, due within 3 days, overdue more than a week — probably done and never marked — solved by them) and **no rush**. One card per thing: when a new period of something repeating comes up while the last one is still open, the last one folds into the new card, which says so; a CI failure on an old release tag folds away once a later tag has run. Folded items are under "Done for you"; reopen one if it was wrong and the rule records the correction. "To handle" is grouped the same way, most urgent first; all of it is computed locally by rules, never by a model.
 
 **Review looks back over a week, a month or a quarter**, with arrows to earlier periods: what came in, what you handled (by kind of action), what was closed for you (by why) and what is still open, next to the period before; what is still dragging (people waiting longest, overdue, put off again and again, open longest); and what the secretary got wrong — items a rule closed that you reopened, reminders that did not arrive, scheduled mail that did not go, notes it could not organise, and when GitHub, a mailbox or a watched page could not be reached. Rules you corrected are listed; one corrected too often is demoted on its own, and "Ask me first" hands its closures to you. Everything is counted locally by fixed rules; +AI turns it into prose. A one-line look back goes out on Mondays, the 1st and the first day of a quarter at the brief time; each can be turned off.
 
@@ -213,7 +216,7 @@ You can also use `/mishu` in a DSH chat for the brief, `/mishu sync` to sync now
 
 **URLs and feeds.** Watch product announcements, pricing pages, job pages, RSS or JSON. Set optional keywords and an interval from 15 minutes to 24 hours. Test a URL before saving it.
 
-**Reminders and notes.** Tell DSH something like “Passport expires on March 10, 2027” or “Pay rent on the 15th each month.” Review the extracted date and repeat rule on an approval card before saving. `Alt+Space` opens quick capture and `Ctrl+Enter` saves. Notes use a centered composer and responsive card grid; click a card to edit the full note. Search, reminders, archive, chat handoff and Markdown export are supported. Rule-based categorization and date extraction run locally; optional AI organization is off by default.
+**Reminders and notes.** One place to write things down: "Note something" on the Work board, the Notes tab and `Alt+Space` all save your words as a note, and when the rules find a real day in it ("by Thursday", "2027-03-10") it goes on the board as a reminder. Edit the date and the reminder follows; trash the note and it goes. Vague words like "someday" stay a plain note. For something repeating, use the full form under "Note something", or tell DSH "Pay rent on the 15th each month" and approve the card. `Alt+Space` opens quick capture and `Ctrl+Enter` saves. Notes use a centered composer and responsive card grid; click a card to edit the full note. Search, reminders, archive, chat handoff and Markdown export are supported. Rule-based categorization and date extraction run locally; optional AI organization is off by default.
 
 ### Alerts and data
 

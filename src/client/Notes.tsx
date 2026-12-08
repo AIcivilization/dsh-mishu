@@ -231,7 +231,7 @@ export function MishuNotes({ lang, locale, openChat, openSettings }: {
   // 用户只会以为 AI 坏了。所以关着时禁用，并把原因写在旁边。
   const [organiseAllowed, setOrganiseAllowed] = useState(false)
   const [dup, setDup] = useState<{ id: string; title: string } | undefined>()
-  const [dueSeen, setDueSeen] = useState<{ day: string; label: string } | undefined>()
+  const [dueSeen, setDueSeen] = useState<{ day: string; label: string; onBoard: boolean } | undefined>()
   const [msg, setMsg] = useState<{ text: string; bad: boolean } | undefined>()
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -499,6 +499,7 @@ export function MishuNotes({ lang, locale, openChat, openSettings }: {
       note: NoteView
       duplicate: { id: string; title: string; score: number } | null
       due: { day: string; label: string } | null
+      reminder: { seriesId: number; due: string } | null
     }>('/note-capture', { lang, text, organize })
     setBusy(false)
     if (!result.ok) {
@@ -514,7 +515,7 @@ export function MishuNotes({ lang, locale, openChat, openSettings }: {
     freshTimer.current = setTimeout(() => setFresh(undefined), 1600)
     setDraft('')
     setDup(result.duplicate ?? undefined)
-    setDueSeen(result.due ?? undefined)
+    setDueSeen(result.due == null ? undefined : { ...result.due, onBoard: result.reminder != null })
     setQuery('')
     setFound(undefined)
     if (view === 'live') {
@@ -1256,7 +1257,7 @@ export function MishuNotes({ lang, locale, openChat, openSettings }: {
             )}
             {dueSeen === undefined ? null : (
               <div className="mishu-desk-note mishu-desk-hero-tip">
-                {t.dueSeen(dueSeen.day, dueSeen.label)}
+                {dueSeen.onBoard ? t.dueOnBoard(dueSeen.day, dueSeen.label) : t.dueSeen(dueSeen.day, dueSeen.label)}
                 <button type="button" className="mishu-btn mishu-btn-quiet" style={{ marginLeft: 6 }} onClick={() => setDueSeen(undefined)}>{t.dismiss}</button>
               </div>
             )}

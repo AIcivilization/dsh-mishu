@@ -67,7 +67,7 @@ export const Config: Schema<MishuConfig> = Schema.object({
     useGhCli: Schema.boolean().default(true).description('Fall back to `gh auth token`'),
     clientId: Schema.string().default(GITHUB_CLIENT_ID).description('GitHub OAuth App client id for "Sign in with GitHub" (device flow)'),
     markRead: Schema.union(['off', 'shadow', 'on']).default('shadow').description('Mark resolved notifications read on GitHub: off / shadow (only record) / on'),
-    markReadReasons: Schema.array(Schema.union([...CLOSING_REASONS])).default(['merged', 'closed', 'recovered', 'superseded', 'ref-gone'])
+    markReadReasons: Schema.array(Schema.union([...CLOSING_REASONS])).default(['merged', 'closed', 'recovered', 'superseded', 'tag-moved-on', 'ref-gone'])
       .description('Closing reasons allowed to mark read'),
     feedback: Schema.object({
       enabled: Schema.boolean().default(DEFAULT_FEEDBACK.enabled).description('Watch feedback on your own repos (new issues, PRs, replies) and remind you right away'),

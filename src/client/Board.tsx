@@ -24,6 +24,12 @@ type Column = 'handle' | 'remember' | 'done'
 type Source = 'all' | BoardCard['source']
 
 const SOURCE_KEY = 'dsh-mishu.source'
+/** The shadow-mode notice is read once; after "got it" it stays out of the way. */
+const SHADOW_KEY = 'dsh-mishu.shadow-seen'
+
+function loadShadowSeen(): boolean {
+  try { return localStorage.getItem(SHADOW_KEY) === '1' } catch { return false }
+}
 
 const REFRESH_MS = 60_000
 function loadSource(): Source {
@@ -48,6 +54,7 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
   const [status, setStatus] = useState<Column>('handle')
   const [openCard, setOpenCard] = useState<string | undefined>()
   const [adding, setAdding] = useState(false)
+  const [shadowSeen, setShadowSeen] = useState(loadShadowSeen)
   const [source, setSourceState] = useState<Source>(loadSource)
   const setSource = (next: Source) => {
     setSourceState(next)
@@ -198,7 +205,7 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
     <div className="mishu-page" data-mishu-board="">
       <div className="mishu-head">
         <div className="mishu-title">
-          <div className="mishu-brand"><h1>{t.title}</h1><span>{t.positioning}</span></div>
+          <div className="mishu-brand"><h1>{t.title}</h1></div>
           <nav className="mishu-main-nav" aria-label={t.mainNavigation}>
             <div className="mishu-tabs" role="group">
               <button type="button" aria-pressed={tab === 'board'} className={tab === 'board' ? 'active' : ''} onClick={() => setTab('board')}>{t.tabBoard}</button>
@@ -210,10 +217,16 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
               <SettingsIcon />{t.tabSettings}
             </button>
           </nav>
-          <DshActions lang={lang} locale={locale} showUpdate={board?.toolbar.updateButton ?? true} />
         </div>
       </div>
-      {tab === 'settings' ? <MishuSettings lang={lang} locale={locale} openChat={openChat} onSaved={() => { void load() }} openFold={settingsFold} /> : null}
+      {tab === 'settings' ? <>
+        <MishuSettings lang={lang} locale={locale} openChat={openChat} onSaved={() => { void load() }} openFold={settingsFold} />
+        <section className="mishu-maintenance" aria-label={t.dshGroup}>
+          <h3>{t.dshGroup}</h3>
+          <p className="mishu-hint">{t.dshGroupHint}</p>
+          <DshActions lang={lang} locale={locale} showUpdate={board?.toolbar.updateButton ?? true} />
+        </section>
+      </> : null}
       {tab === 'mail' ? <MishuMail lang={lang} locale={locale} /> : null}
       {tab === 'notes' ? <MishuNotes lang={lang} locale={locale} openChat={openChat} openSettings={() => { setSettingsFold('general'); setTab('settings') }} /> : null}
       {tab === 'review' ? <MishuReview lang={lang} locale={locale} openChat={openChat} go={(where) => {
@@ -224,9 +237,8 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
       {tab === 'settings' || tab === 'mail' || tab === 'notes' || tab === 'review' ? null : <>
       {error === undefined ? null : <div className="mishu-error">{t.failed}{error}</div>}
       <div className="mishu-workspace-intro">
-        <DigestView digest={board.digest} lang={lang} onPick={pick}
+        <DigestView digest={board.digest} lang={lang} onPick={pick} onWaiting={() => { setStatus('remember'); setSource('all'); setOpenCard(undefined) }}
           askAI={<AskAI topic={{ kind: 'summary' }} lang={lang} locale={locale} openChat={openChat} compact />} />
-        {metrics.dueSoon > 0 ? <span className="mishu-due-soon">{t.metricSoon}<b>{metrics.dueSoon}</b></span> : null}
         <div className="mishu-workspace-tools">
           <details className="mishu-source-health">
             <summary><i className={`mishu-dot ${sourceStatus}`} />{sourceSummary}<span className="mishu-source-health-label">{t.sourceStatus}</span></summary>
@@ -257,16 +269,21 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
             {sources.map(s => <option key={s.id} value={s.id}>{s.label} · {count(s.id)}</option>)}
           </select>
         </label>
-        <AddForm
+        <QuickAdd
           lang={lang}
           locale={locale}
           open={adding}
           onOpenChange={setAdding}
+          onCaptured={() => { void load() }}
           onAdded={next => { setBoard(next); setStatus('remember'); setSource('all') }}
         />
       </div>
 
-      {metrics.shadow > 0 ? <div className="mishu-banner">{t.shadow(metrics.shadow)}</div> : null}
+      {metrics.shadow > 0 && !shadowSeen ? (
+        <div className="mishu-banner">{t.shadow(metrics.shadow)}
+          <button type="button" className="mishu-btn mishu-btn-quiet" onClick={() => { setShadowSeen(true); try { localStorage.setItem(SHADOW_KEY, '1') } catch { /* this visit only */ } }}>{t.gotIt}</button>
+        </div>
+      ) : null}
 
       <section className="mishu-worklist" role="region" aria-label={statusTabs.find(s => s.id === status)?.label}>
         {status === 'done' ? (
@@ -293,7 +310,6 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
               <div className="mishu-actions">
                 <button type="button" className="mishu-btn primary" onClick={() => setTab('settings')}>{t.connectSource}</button>
                 <button type="button" className="mishu-btn" onClick={() => { setAdding(true); document.querySelector('.mishu-board-toolbar')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }}>{t.add}</button>
-                <button type="button" className="mishu-btn" onClick={() => setTab('notes')}>{t.captureNote}</button>
               </div>
             </div>
           ) : <div className="mishu-empty-state"><strong>{source === 'all' ? t.emptyHandle : t.emptySource}</strong><p>{t.emptyQueueHint}</p></div>
@@ -410,8 +426,7 @@ function Card({ item, column, lang, locale, busy, label, openChat, open, onToggl
             </div>
           ) : null}
           <div className="mishu-actions">
-            {column === 'handle' ? <AskAI topic={item.target === 'series' ? { kind: 'series', id: item.id } : { kind: 'matter', id: item.id }} lang={lang} locale={locale} openChat={openChat} /> : null}
-            {item.actions.map((action, index) => (
+            {orderActions(item.actions).map((action, index) => (
               <button
                 key={action}
                 type="button"
@@ -422,10 +437,77 @@ function Card({ item, column, lang, locale, busy, label, openChat, open, onToggl
                 {action === 'open' && explain?.link !== undefined ? explain.link.label : label[action]}
               </button>
             ))}
-            {column === 'handle' ? null : <AskAI topic={item.target === 'series' ? { kind: 'series', id: item.id } : { kind: 'matter', id: item.id }} lang={lang} locale={locale} openChat={openChat} compact />}
+            <AskAI topic={item.target === 'series' ? { kind: 'series', id: item.id } : { kind: 'matter', id: item.id }} lang={lang} locale={locale} openChat={openChat} compact />
           </div>
         </div>
       ) : null}
+    </div>
+  )
+}
+
+/**
+ * What you will most likely press comes first: "done" on a to-do, then the
+ * link that shows the problem, then "later" and "dismiss". The host lists the
+ * link first because it is what the card is about; the button order is ours.
+ */
+function orderActions(actions: CardAction[]): CardAction[] {
+  const rank: Record<CardAction, number> = { done: 0, unsnooze: 1, reopen: 1, open: 2, snooze: 3, dismiss: 4, stop: 5 }
+  return [...actions].sort((a, b) => rank[a] - rank[b])
+}
+
+/**
+ * The one way in from the board: one line, saved the same way as a note
+ * (so it is never lost), and a real day in it puts it on the board. The full
+ * form stays one click away for repeats and categories.
+ */
+function QuickAdd({ lang, locale, open, onOpenChange, onCaptured, onAdded }: {
+  lang: UiLang; locale: () => string; open: boolean; onOpenChange: (open: boolean) => void
+  onCaptured: () => void; onAdded: (board: BoardData) => void
+}) {
+  const t = TEXT[lang]
+  const [text, setText] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [said, setSaid] = useState<{ ok: boolean; text: string } | undefined>()
+  const [full, setFull] = useState(false)
+
+  if (!open) {
+    return <button type="button" className="mishu-btn mishu-add-toggle" onClick={() => { setSaid(undefined); onOpenChange(true) }}>+ {t.add}</button>
+  }
+  if (full) {
+    return <AddForm lang={lang} locale={locale} open onOpenChange={(next) => { setFull(false); if (!next) onOpenChange(false) }} onAdded={onAdded} />
+  }
+  const save = async () => {
+    if (text.trim() === '' || saving) return
+    setSaving(true)
+    const result = await mishuApi.capture(locale(), text)
+    setSaving(false)
+    if (!result.ok) {
+      setSaid({ ok: false, text: result.message })
+      return
+    }
+    setText('')
+    setSaid({ ok: true, text: result.reminder !== null ? t.quickOnBoard(result.reminder.due) : t.quickNoDate })
+    onCaptured()
+  }
+  return (
+    <div className="mishu-add">
+      <div className="mishu-quick-row">
+        <input
+          className="mishu-quick-input"
+          value={text}
+          autoFocus
+          placeholder={t.quickPlaceholder}
+          onChange={event => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); void save() }
+            if (event.key === 'Escape') onOpenChange(false)
+          }}
+        />
+        <button type="button" className="mishu-btn primary" disabled={saving || text.trim() === ''} onClick={() => { void save() }}>{saving ? t.saving : t.save}</button>
+        <button type="button" className="mishu-btn" onClick={() => onOpenChange(false)}>{t.cancel}</button>
+      </div>
+      {said === undefined ? null : <div className={`mishu-preview ${said.ok ? '' : 'mishu-danger'}`}>{said.text}</div>}
+      <p className="mishu-hint">{t.quickHint} <button type="button" className="mishu-link" onClick={() => setFull(true)}>{t.quickFull}</button></p>
     </div>
   )
 }
@@ -673,30 +755,23 @@ async function reconnect(locale: () => string): Promise<boolean> {
  * with its level (a dot and the word, not colour alone), the sorts of things
  * in it and the first few by name. A row brings its group of cards into view.
  */
-function DigestView({ digest, lang, onPick, askAI }: { digest: Digest; lang: UiLang; onPick: (action: string) => void; askAI: ReactNode }) {
+function DigestView({ digest, lang, onPick, onWaiting, askAI }: { digest: Digest; lang: UiLang; onPick: (action: string) => void; onWaiting: () => void; askAI: ReactNode }) {
   const t = TEXT[lang]
   return (
     <div className="mishu-digest">
       <div className="mishu-digest-head">{digest.headline} {askAI}</div>
-      {digest.rows.length === 0 ? null : (
-        <ul className="mishu-digest-rows">
-          {digest.rows.map(row => {
-            const kinds = row.kinds.map(k => (k.count > 1 ? `${k.label} ${k.count}` : k.label)).join(lang === 'zh' ? '，' : ', ')
-            const named = row.items.map(i => (i.detail === null ? i.name : lang === 'zh' ? `${i.name}（${i.detail}）` : `${i.name} (${i.detail})`)).join(' · ')
-            const more = row.count > row.items.length ? (lang === 'zh' ? ' …' : ' …') : ''
+      {digest.rows.length === 0 && digest.waiting === 0 ? null : (
+        <div className="mishu-digest-chips">
+          {digest.rows.map((row) => {
+            const named = row.items.map(i => i.name).join(lang === 'zh' ? '、' : ', ')
             return (
-              <li key={row.action}>
-                <button type="button" className={`mishu-digest-row ${row.urgency}`} title={t.digestJump} onClick={() => onPick(row.action)}>
-                  <span className="mishu-digest-level"><i aria-hidden="true" />{t.urgency[row.urgency]}</span>
-                  <span className="mishu-digest-label">{row.label}</span>
-                  <span className="mishu-digest-count">{row.count}</span>
-                  <span className="mishu-digest-what">{kinds}{named === '' ? '' : ` — ${named}${more}`}</span>
-                </button>
-              </li>
+              <button key={row.action} type="button" className={`mishu-digest-chip ${row.urgency}`} title={`${t.urgency[row.urgency]} · ${named}${row.count > row.items.length ? ' …' : ''}\n${t.digestJump}`} onClick={() => onPick(row.action)}>
+                <i aria-hidden="true" /><span className="mishu-sr">{t.urgency[row.urgency]} </span>{row.label}<b>{row.count}</b>
+              </button>
             )
           })}
-          {digest.waiting > 0 ? <li className="mishu-digest-waiting">{t.digestWaiting(digest.waiting)}</li> : null}
-        </ul>
+          {digest.waiting > 0 ? <button type="button" className="mishu-digest-chip waiting" onClick={onWaiting}>{t.digestWaiting(digest.waiting)}</button> : null}
+        </div>
       )}
     </div>
   )

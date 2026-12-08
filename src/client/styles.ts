@@ -43,6 +43,27 @@ export const STYLES = `
 .mishu-digest-count{color:${MUTED};font-variant-numeric:tabular-nums}
 .mishu-digest-what{min-width:0;color:${MUTED};overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mishu-digest-waiting{font-size:12px;color:${FAINT};padding:4px 6px 0}
+.mishu-digest-chips{display:flex;flex-wrap:wrap;gap:6px}
+.mishu-digest-chip{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12px;color:inherit;background:${LAYER1};border:1px solid ${LINE_STRONG};border-radius:999px;padding:3px 10px;cursor:pointer}
+.mishu-digest-chip:hover{background:${HOVER}}
+.mishu-digest-chip:focus-visible{outline:2px solid ${ACCENT};outline-offset:1px}
+.mishu-digest-chip i{width:7px;height:7px;border-radius:50%;background:${LINE_STRONG};flex:none}
+.mishu-digest-chip.today i{background:${DANGER}}
+.mishu-digest-chip.week i{background:${WARN}}
+.mishu-digest-chip b{font-weight:600;font-variant-numeric:tabular-nums}
+.mishu-digest-chip.waiting{background:transparent;border-style:dashed;color:${MUTED}}
+.mishu-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mishu-link{font:inherit;font-size:inherit;color:${ACCENT};background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
+.mishu-quick-row{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.mishu-quick-row .mishu-btn{flex:none}
+.mishu-quick-input{flex:1 1 auto;min-width:0;font:inherit;font-size:13px;color:inherit;background:${LAYER1};border:1px solid ${LINE_STRONG};border-radius:6px;padding:6px 8px}
+.mishu-hint-more{display:inline}
+.mishu-hint-more>summary{display:inline;cursor:pointer;color:${ACCENT};list-style:none}
+.mishu-hint-more>summary::-webkit-details-marker{display:none}
+.mishu-hint-more[open]{display:block;margin-top:4px}
+.mishu-maintenance{max-width:760px;box-sizing:border-box;margin-top:16px;padding:12px 14px;border:1px solid ${LINE_STRONG};border-radius:10px}
+.mishu-maintenance h3{margin:0 0 4px;font-size:13px}
+.mishu-banner .mishu-btn{margin-left:8px;color:inherit}
 .mishu-handle-group{scroll-margin-top:12px}
 .mishu-handle-group h3{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:${MUTED};margin:14px 0 4px}
 .mishu-handle-group:first-child h3{margin-top:2px}

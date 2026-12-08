@@ -33,6 +33,7 @@ const zh = {
   duplicateNote: '只是提醒一下，两条都留着。',
   dismiss: '知道了',
   dueSeen: (day: string, label: string) => (label === '' || label === day ? `认出了日期：${day}` : `认出了日期：${day}（${label}）`),
+  dueOnBoard: (day: string, label: string) => `认出了日期 ${label === '' || label === day ? day : `${day}（${label}）`}，已经放到工作台上，到日子提醒你；改了便签里的日期会跟着改，删掉便签提醒也会撤掉。`,
 
   // 输入区与完整便签卡片
   /** 连续记录几天。今天还没记时从昨天算起，所以不会一进页面就掉到 0。 */
@@ -159,6 +160,7 @@ const en: typeof zh = {
   duplicateNote: 'Just a hint; both notes stay.',
   dismiss: 'Got it',
   dueSeen: (day: string, label: string) => (label === '' || label === day ? `Spotted a date: ${day}` : `Spotted a date: ${day} (${label})`),
+  dueOnBoard: (day: string, label: string) => `Spotted ${label === '' || label === day ? day : `${day} (${label})`}: it is on the Work board and will remind you on time. Edit the date in the note and the reminder follows; trash the note and the reminder goes too.`,
 
   streakDays: (days: number) => `${days}-day streak`,
   close: 'Close',

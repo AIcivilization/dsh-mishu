@@ -21,7 +21,7 @@
  */
 
 import { bi, MishuError, type Lang } from '../i18n.ts'
-import { addSeries, resolveSeries, type SeriesInput } from '../manual.ts'
+import { addSeries, resolveSeries, stopSeries, type SeriesInput } from '../manual.ts'
 import { CATEGORIES, DEFAULT_LEAD_DAYS, type Category, type Repeat } from '../recur.ts'
 import type { MishuStore, Note, NoteAiState, NoteStatus } from '../store.ts'
 import { dayOf } from '../time.ts'
@@ -55,6 +55,8 @@ export interface CaptureResult {
   /** A note that already says this, when there is one. Only ever a hint. */
   duplicate: { id: string; title: string; score: number } | null
   due: ResolvedDue | null
+  /** Set when the date was turned into a reminder on the board by itself. */
+  reminder: { seriesId: number; due: string } | null
 }
 
 /**
@@ -129,9 +131,12 @@ export function captureNote(store: MishuStore, input: CaptureInput, now: number,
     return inserted
   })
 
-  const nearest = findSimilar(note, store.liveNotes(), { limit: 1, threshold: 0.55 })[0]
+  const reminder = due === null ? null : autoRemind(store, note.id, due.day, now)
+  const saved = reminder === null ? note : store.noteById(note.id) ?? note
+  const nearest = findSimilar(saved, store.liveNotes(), { limit: 1, threshold: 0.55 })[0]
   return {
-    note,
+    note: saved,
+    reminder,
     rule,
     duplicate: nearest === undefined
       ? null
@@ -182,6 +187,9 @@ export function updateNote(store: MishuStore, id: string, input: UpdateInput, no
       patch.dueDay = due?.day ?? null
     }
   }
+  // The words moved the date: a reminder this note made by itself follows it.
+  const auto = isAutoReminder(store, current)
+  const redate = patch.dueDay !== undefined && patch.dueDay !== current.dueDay && (current.seriesId === null || auto)
   if (input.category !== undefined) {
     const category = oneLine(input.category, 40)
     if (category === '') throw new MishuError(bi('类别不能为空', 'the category cannot be empty'))
@@ -202,7 +210,10 @@ export function updateNote(store: MishuStore, id: string, input: UpdateInput, no
       throw new MishuError(bi('这条便签在别处改过了，刷新后重试', 'this note changed elsewhere; refresh and try again'))
     }
     store.log(now, 'note-update', { id, rev: next.rev, fields: Object.keys(patch) })
-    return next
+    if (!redate) return next
+    if (auto) unlinkAutoReminder(store, next, now)
+    if (patch.dueDay !== null && patch.dueDay !== undefined) autoRemind(store, id, patch.dueDay, now)
+    return store.noteById(id) ?? next
   })
   return updated
 }
@@ -214,7 +225,13 @@ export function setNoteStatus(store: MishuStore, id: string, status: NoteStatus,
   const updated = store.transaction(() => {
     const next = store.updateNote(id, { status, deletedAt: status === 'deleted' ? now : null }, now)
     store.log(now, `note-${status}`, { id })
-    return next!
+    // Into the trash, the reminder it made by itself goes too; archiving keeps it.
+    if (status === 'deleted' && isAutoReminder(store, current)) unlinkAutoReminder(store, next!, now)
+    // Back out of the trash with a day still ahead: the reminder comes back with it.
+    if (status === 'live' && current.status === 'deleted' && next!.seriesId === null && next!.dueDay !== null && next!.dueDay >= dayOf(now)) {
+      autoRemind(store, id, next!.dueDay, now)
+    }
+    return store.noteById(id) ?? next!
   })
   return updated
 }
@@ -345,6 +362,8 @@ export function noteToSeries(
   input: { due?: string; repeat?: Repeat; category?: Category; leadDays?: number },
   now: number,
   leadDefaults: Record<Category, number> = DEFAULT_LEAD_DAYS,
+  /** For a reminder the note makes by itself: the note's words did not change, so neither does its `rev`. */
+  keepRev = false,
 ): { note: Note; seriesId: number; title: string } {
   const note = store.noteById(id)
   if (note === undefined) throw new MishuError(bi(`没有这条便签：${id}`, `there is no note ${id}`))
@@ -367,10 +386,74 @@ export function noteToSeries(
   const resolved = resolveSeries({ ...seriesInput, note: note.text.slice(0, 200) }, leadDefaults)
   return store.transaction(() => {
     const series = addSeries(store, resolved, now)
-    const updated = store.updateNote(id, { seriesId: series.id, dueDay: due }, now)!
+    const updated = store.updateNote(id, { seriesId: series.id, dueDay: due, ...keepRev ? { rev: note.rev } : {} }, now)!
     store.log(now, 'note-to-series', { id, seriesId: series.id, due })
     return { note: updated, seriesId: series.id, title: resolved.title }
   })
+}
+
+// ── a dated note goes on the board by itself ────────────────
+
+const autoKey = (noteId: string) => `notes.auto.${noteId}`
+
+/**
+ * One place to write things down: a note whose words name a real day ("周四之
+ * 前交报销单", "3月10日护照到期") becomes a one-off reminder right away, and
+ * shows on the board like anything you told the secretary. Only days the
+ * rules resolve count — "改天", "尽快" or a day already past make nothing.
+ * The reminder remembers it came from the note, so editing the date moves it
+ * and trashing the note takes it away; one you set up by hand is never touched.
+ */
+function autoRemind(store: MishuStore, noteId: string, day: string, now: number): { seriesId: number; due: string } | null {
+  const note = store.noteById(noteId)
+  if (note === undefined || note.seriesId !== null || note.status !== 'live') return null
+  try {
+    const made = noteToSeries(store, noteId, { due: day, repeat: 'none' }, now, DEFAULT_LEAD_DAYS, true)
+    store.set(autoKey(noteId), made.seriesId)
+    store.log(now, 'note-auto-remind', { id: noteId, seriesId: made.seriesId, due: day })
+    return { seriesId: made.seriesId, due: day }
+  } catch {
+    // An unusable day leaves a plain note: never worse than before.
+    return null
+  }
+}
+
+const AUTO_SWEPT = 'notes.autoRemind.swept'
+
+/**
+ * Once, for notes written before dated notes went on the board by
+ * themselves: a live note with a day still ahead and no reminder gets one.
+ * Days already past are left alone; that moment has gone.
+ */
+export function remindDatedNotes(store: MishuStore, now: number): number {
+  if (store.get<boolean>(AUTO_SWEPT) === true) return 0
+  const today = dayOf(now)
+  let made = 0
+  for (const note of store.liveNotes()) {
+    if (note.seriesId !== null || note.dueDay === null || note.dueDay < today) continue
+    if (autoRemind(store, note.id, note.dueDay, now) !== null) made++
+  }
+  store.set(AUTO_SWEPT, true)
+  return made
+}
+
+/** Whether this note's reminder is one it made by itself (and so may move or go with it). */
+export function isAutoReminder(store: MishuStore, note: Note): boolean {
+  return note.seriesId !== null && store.get<number>(autoKey(note.id)) === note.seriesId
+}
+
+/** Stop the reminder a note made by itself, and take its open card off the board. */
+function unlinkAutoReminder(store: MishuStore, note: Note, now: number): void {
+  const seriesId = note.seriesId
+  if (seriesId === null) return
+  stopSeries(store, seriesId, now)
+  for (const m of store.openMatters()) {
+    if (m.seriesId !== seriesId) continue
+    store.updateMatter(m.id, { status: 'dismissed', closedBy: 'rule', closedAt: now, reason: 'note-changed' }, now)
+  }
+  store.updateNote(note.id, { seriesId: null, rev: note.rev }, now)
+  store.unset(autoKey(note.id))
+  store.log(now, 'note-auto-unlink', { id: note.id, seriesId })
 }
 
 /** A note's free-form category onto the secretary's five, when it maps cleanly. */

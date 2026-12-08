@@ -66,7 +66,7 @@ export {
 } from './watch/source.ts'
 export {
   applyOrganise, captureNote, exportNotesMarkdown, markOrganiseFailed, MAX_NOTE_TAGS, MAX_NOTE_TEXT, newNoteId,
-  normalizeOrganise, NOTE_PROMPT_REV, noteTitle, noteToSeries, noteView, pendingNotes, purgeNote, recordNoteSend,
+  isAutoReminder, normalizeOrganise, NOTE_PROMPT_REV, noteTitle, noteToSeries, noteView, pendingNotes, purgeNote, recordNoteSend, remindDatedNotes,
   renderNoteDelivery, setNoteStatus, updateNote,
   type CaptureInput, type CaptureResult, type NormalisedOrganise, type NoteView, type OrganiseResult, type UpdateInput,
 } from './notes/note.ts'

@@ -27,6 +27,8 @@ export interface CiFacts {
   latestSameRef?: RunFact
   /** Newest completed run of this workflow on another ref after that; the default branch is preferred. */
   newerElsewhere?: RunFact
+  /** Newest completed run of this workflow on a higher-numbered release tag, whatever its outcome; only for a release tag. */
+  newerTag?: RunFact
   /** Whether the ref still exists as a branch or tag; only looked up when nothing newer passed. */
   refExists?: boolean
   /** Failed runs of this workflow on this ref in the last 7 days. */
@@ -90,6 +92,18 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 /** Refs that look like release tags (v2.3.0, 1.0.1). */
 export const VERSION_REF = /^v?\d+(\.\d+)+$/
 
+/** "v1.16.5" against "v1.4.1", number by number; only for refs that match `VERSION_REF`. */
+export function compareVersions(a: string, b: string): number {
+  const parts = (v: string) => v.replace(/^v/, '').split('.').map(Number)
+  const x = parts(a)
+  const y = parts(b)
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0)
+    if (d !== 0) return d
+  }
+  return 0
+}
+
 function toRun(run: WorkflowRun): RunFact {
   return { id: run.id, ref: run.head_branch, conclusion: run.conclusion, at: Date.parse(run.created_at), url: run.html_url }
 }
@@ -148,6 +162,10 @@ async function ciFacts(
   const pivot = latestSameRef?.at ?? failedAt
   const newer = runs.filter(r => r.ref !== ref && r.at > pivot)
   const newerElsewhere = newer.find(r => r.ref === defaultBranch) ?? newer[0]
+  // A later release is later by its number, not by when it ran: v1.16.4 re-run after v1.16.5 is still the older one.
+  const newerTag = VERSION_REF.test(ref)
+    ? runs.find(r => r.ref !== null && r.ref !== ref && VERSION_REF.test(r.ref) && compareVersions(r.ref, ref) > 0)
+    : undefined
   const recentFailures = runs.filter(r => r.ref === ref && r.conclusion === 'failure' && now - r.at <= WEEK_MS).length
   const failingWorkflows = [...new Set(all.filter(r => r.conclusion === 'failure' && now - Date.parse(r.created_at) <= WEEK_MS).map(r => r.name))].sort()
   const sameRef = runs.filter(r => r.ref === ref)
@@ -156,6 +174,7 @@ async function ciFacts(
     workflow, ref, failedAt, recentFailures, repoFailures, failingWorkflows, runsSeen: sameRef.length,
     ...latestSameRef === undefined ? {} : { latestSameRef },
     ...newerElsewhere === undefined ? {} : { newerElsewhere },
+    ...newerTag === undefined ? {} : { newerTag },
     ...lastSuccess === undefined ? {} : { lastSuccess },
   }
   // A release tag can be superseded by later green runs; a branch has to pass on its own or be gone.
@@ -163,7 +182,7 @@ async function ciFacts(
     facts.refExists = await lookups.refExists(repoName, ref)
   }
   // Still failing: say which job and step, so the card can point at the problem.
-  const superseded = VERSION_REF.test(ref) && newerElsewhere?.conclusion === 'success'
+  const superseded = VERSION_REF.test(ref) && (newerElsewhere?.conclusion === 'success' || newerTag !== undefined)
   if (latestSameRef?.conclusion === 'failure' && !superseded && facts.refExists !== false) {
     const jobs = await lookups.jobs(repoName, latestSameRef.id)
     const job = jobs.find(j => j.conclusion === 'failure')

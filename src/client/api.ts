@@ -45,6 +45,12 @@ export const mishuApi = {
   preview: (lang: string, item: NewItem) => post<{ text: string }>('/preview', { lang, item }),
   add: (lang: string, item: NewItem) => post<{ id: number; board: BoardData }>('/add', { lang, item }),
   ask: (lang: string, ask: AskTopic) => post<{ prompt: string }>('/ask', { lang, ask }),
+  /** The one way in: written as a note; a real day in it also puts it on the board. */
+  capture: (lang: string, text: string) => post<{
+    note: { id: string }
+    due: { day: string; label: string } | null
+    reminder: { seriesId: number; due: string } | null
+  }>('/note-capture', { lang, text }),
 }
 
 /** What a "+AI" button asks about. */

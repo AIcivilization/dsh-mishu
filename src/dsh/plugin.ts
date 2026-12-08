@@ -10,7 +10,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import {
-  bi, dayOf, describeActiveSeries, detectLang, mishuPaths, MishuStore, pick, renderClosed, setStatusByUser, stopSeries, tickManual,
+  bi, dayOf, describeActiveSeries, remindDatedNotes, detectLang, mishuPaths, MishuStore, pick, renderClosed, setStatusByUser, stopSeries, tickManual,
   type Lang, type MatterStatus,
 } from '../core/index.ts'
 import type { MishuConfig } from './config.ts'
@@ -94,6 +94,12 @@ export function apply(ctx: Context, config: MishuConfig, runtime = new Runtime(c
   ctx.effect(() => {
     runtime.store = MishuStore.open(paths.db)
     const opened = runtime.store
+    try {
+      const made = remindDatedNotes(opened, Date.now())
+      if (made > 0) ctx.logger.info(`dsh-mishu: ${made} dated note(s) put on the board`)
+    } catch (error) {
+      ctx.logger.warn(`dsh-mishu: dated notes not put on the board (${(error as Error).message})`)
+    }
     const tick = () => {
       try {
         const now = Date.now()

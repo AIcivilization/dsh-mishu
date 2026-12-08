@@ -19,8 +19,9 @@
  * time and can always say why:
  *
  *   today  a person is waiting, a vulnerability report, due today or
- *          overdue, a promise of yours that came due, a meeting invite
- *   week   broken builds, bills within three days, glances worth taking
+ *          overdue up to a week, a promise of yours that came due, a meeting invite
+ *   week   broken builds, bills within three days, overdue over a week
+ *          (probably done, never marked), glances worth taking
  *   later  everything that only informs
  *
  * Nothing here calls a model: the same board gives the same answer.
@@ -74,6 +75,9 @@ export interface Triage {
 
 const DAY = 86_400_000
 
+/** Days overdue after which a reminder drops from "today" to "this week" (explain.ts says the same). */
+const LONG_OVERDUE = 7
+
 /** "today" / "2 days", from when the other side last spoke. */
 function waited(m: Matter, now: number): Bi {
   const days = m.activityAt === null ? 0 : Math.floor((now - m.activityAt) / DAY)
@@ -99,6 +103,8 @@ export function triage(m: Matter, today: string, now: number): Triage {
     if (reason === 'mail-bill') return { action, urgency: 'week', why: bi('账单，这周处理', 'a bill to settle this week') }
     if (m.dueDay === null) return { action, urgency: 'week', why: bi('你交代的事', 'something you told me') }
     const days = daysBetween(today, m.dueDay)
+    // Long overdue: shouting "today" every day for weeks only teaches you to stop looking.
+    if (days < -LONG_OVERDUE) return { action, urgency: 'week', why: bi(`过期 ${-days} 天了，办了就标一下`, `${-days} days overdue: mark it if done`) }
     if (days < 0) return { action, urgency: 'today', why: bi(`已经过期 ${-days} 天`, `${-days} day${days === -1 ? '' : 's'} overdue`) }
     if (days === 0) return { action, urgency: 'today', why: bi('今天到期', 'due today') }
     if (days <= 3) return { action, urgency: 'week', why: bi(`${days} 天后到期`, `due in ${days} day${days === 1 ? '' : 's'}`) }

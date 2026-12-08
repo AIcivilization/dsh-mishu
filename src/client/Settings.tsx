@@ -151,7 +151,7 @@ export function MishuSettings({ lang, locale, openChat, onSaved, openFold }: {
       </Fold>
 
       <Fold id="what" className="mishu-panel" title={t.bWhat}>
-        <p className="mishu-hint">{t.bUrgentRule}</p>
+        <Hint text={t.bUrgentRule} more={t.bUrgentRuleMore} label={t.hintMore} />
         <div className="mishu-field">{t.sLead}</div>
         <div className="mishu-grid5">
           {CATEGORIES.map(c => (
@@ -170,7 +170,7 @@ export function MishuSettings({ lang, locale, openChat, onSaved, openFold }: {
 
       <Fold id="do" className="mishu-panel" title={t.bDo}>
         {markRead}
-        <p className="mishu-hint">{t.bMailReadOnly}</p>
+        <Hint text={t.bMailReadOnly} more={t.bMailReadOnlyMore} label={t.hintMore} />
       </Fold>
 
       <Fold id="general" className="mishu-panel" title={t.sGeneral}>
@@ -194,7 +194,7 @@ export function MishuSettings({ lang, locale, openChat, onSaved, openFold }: {
           />
           {t.sNotesOrganise}
         </label>
-        <p className="mishu-hint">{t.sNotesPrivacy}</p>
+        <Hint text={t.sNotesPrivacy} more={t.sNotesPrivacyMore} label={t.hintMore} />
         <label className="mishu-field mishu-checkbox">
           <input
             type="checkbox"
@@ -695,7 +695,7 @@ function FeedbackSection({ view, lang, locale, take }: {
   return (
     <>
       <h4 className="mishu-subhead">{t.fbTitle}</h4>
-      <p className="mishu-hint">{t.fbHint}</p>
+      <Hint text={t.fbHint} more={t.fbHintMore} label={t.hintMore} />
       <label className="mishu-check">
         <input type="checkbox" checked={on} disabled={githubOff} onChange={e => { void save({ enabled: e.target.checked }) }} />{t.fbOn}
       </label>
@@ -759,9 +759,16 @@ function FeedbackSection({ view, lang, locale, take }: {
             <span className={f.last?.error === undefined && f.errors.length === 0 ? '' : 'mishu-danger'}>{f.status}</span>
           </div>
           {f.login === null ? null : <p className="mishu-hint">{t.fbYou(f.login)}</p>}
-          <p className="mishu-hint">{t.fbReach}</p>
+          <Hint text={t.fbReach} more={t.fbReachMore} label={t.hintMore} />
         </>
       ) : null}
     </>
+  )
+}
+
+/** One line to read; the full explanation folded underneath for whoever wants it. */
+function Hint({ text, more, label }: { text: string; more: string; label: string }) {
+  return (
+    <div className="mishu-hint">{text} <details className="mishu-hint-more"><summary>{label}</summary>{more}</details></div>
   )
 }

@@ -32,6 +32,7 @@ const WORDS = {
     empty: '还没写东西。',
     duplicate: (title: string) => `你之前记过很像的：「${title}」。两条都留着。`,
     due: (day: string) => `认出日期：${day}`,
+    dueOnBoard: (day: string) => `认出日期 ${day}，已放到工作台上，到日子提醒你`,
     organized: '已交给模型整理，稍等一下会出现在便签里。',
   },
   en: {
@@ -44,6 +45,7 @@ const WORDS = {
     empty: 'Nothing written yet.',
     duplicate: (title: string) => `You wrote something close before: "${title}". Both are kept.`,
     due: (day: string) => `Date noticed: ${day}`,
+    dueOnBoard: (day: string) => `Date noticed: ${day}. It is on the Work board and will remind you on time`,
     organized: 'Handed to the model; it will show up in the notes shortly.',
   },
 } as const
@@ -56,6 +58,7 @@ interface CaptureResult {
   note?: { id: string; title: string }
   duplicate?: { id: string; title: string; score: number } | null
   due?: { day: string; label: string } | null
+  reminder?: { seriesId: number; due: string } | null
 }
 
 async function post(path: string, body: Record<string, unknown>): Promise<CaptureResult> {
@@ -118,7 +121,7 @@ export function NoteCapture({ lang, organize, onSaved, onClose }: {
     const title = result.note?.title ?? ''
     const extra = [
       result.duplicate == null ? undefined : t.duplicate(result.duplicate.title),
-      result.due == null ? undefined : t.due(result.due.day),
+      result.due == null ? undefined : result.reminder == null ? t.due(result.due.day) : t.dueOnBoard(result.due.day),
     ].filter((line): line is string => line !== undefined)
     if (extra.length === 0) {
       setNote(title)
