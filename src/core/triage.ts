@@ -54,13 +54,13 @@ export const URGENCY_LABELS: Record<Urgency, Bi> = {
 const ACTION_OF: Record<string, Action> = {
   'review-requested': 'reply', mentioned: 'reply', assigned: 'reply',
   'feedback-new': 'reply', 'feedback-reply': 'reply', 'feedback-waiting': 'reply',
-  'mail-to-you': 'reply', 'mail-invite': 'reply',
+  'mail-to-you': 'reply', 'mail-invite': 'reply', 'mail-known': 'reply', 'mail-important': 'reply',
   'ci-failing': 'fix', 'feedback-security': 'fix',
   manual: 'do', 'feedback-promised': 'do', 'mail-bill': 'do',
   'feedback-thanked': 'look', 'feedback-asked': 'look', 'your-pr': 'look', 'pr-activity': 'look', 'issue-activity': 'look',
   'commit-comment': 'look', 'watch-new': 'look', 'watch-changed': 'look', 'watch-keyword': 'look',
   'mail-cc': 'look', 'mail-github': 'look', reopened: 'look', unclassified: 'look', 'check-failed': 'look',
-  'fork-upstream-schedule': 'fyi', 'mail-newsletter': 'fyi', 'mail-automated': 'fyi', 'mail-code': 'fyi',
+  'fork-upstream-schedule': 'fyi', 'mail-newsletter': 'fyi', 'mail-automated': 'fyi', 'mail-code': 'fyi', 'mail-promo': 'fyi', 'mail-promo-rule': 'fyi',
 }
 
 /** Glances worth taking this week rather than whenever. */
@@ -93,6 +93,8 @@ export function triage(m: Matter, today: string, now: number): Triage {
 
   if (action === 'reply') {
     if (reason === 'mail-to-you') return { action, urgency: 'week', why: bi('真人写给你的信', 'a person wrote to you') }
+    if (reason === 'mail-known') return { action, urgency: 'today', why: bi('你写过信的人来信了', 'someone you write to') }
+    if (reason === 'mail-important') return { action, urgency: 'today', why: bi('你说过这个发件人重要', 'a sender you marked important') }
     if (reason === 'mail-invite') return { action, urgency: 'today', why: bi('会议邀请，要给个答复', 'a meeting invite to answer') }
     const wait = waited(m, now)
     return { action, urgency: 'today', why: bi(`有人在等你，${wait.zh}`, `someone is waiting, ${wait.en}`) }

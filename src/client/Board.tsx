@@ -151,6 +151,7 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
       open={openCard === cardKey(item)}
       onToggle={() => toggleCard(item)}
       onAct={(action) => { void act(item, action) }}
+      onBoard={setBoard}
     />
   )
 
@@ -217,16 +218,10 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
               <SettingsIcon />{t.tabSettings}
             </button>
           </nav>
+          <DshActions lang={lang} locale={locale} showUpdate={board?.toolbar.updateButton ?? true} />
         </div>
       </div>
-      {tab === 'settings' ? <>
-        <MishuSettings lang={lang} locale={locale} openChat={openChat} onSaved={() => { void load() }} openFold={settingsFold} />
-        <section className="mishu-maintenance" aria-label={t.dshGroup}>
-          <h3>{t.dshGroup}</h3>
-          <p className="mishu-hint">{t.dshGroupHint}</p>
-          <DshActions lang={lang} locale={locale} showUpdate={board?.toolbar.updateButton ?? true} />
-        </section>
-      </> : null}
+      {tab === 'settings' ? <MishuSettings lang={lang} locale={locale} openChat={openChat} onSaved={() => { void load() }} openFold={settingsFold} /> : null}
       {tab === 'mail' ? <MishuMail lang={lang} locale={locale} /> : null}
       {tab === 'notes' ? <MishuNotes lang={lang} locale={locale} openChat={openChat} openSettings={() => { setSettingsFold('general'); setTab('settings') }} /> : null}
       {tab === 'review' ? <MishuReview lang={lang} locale={locale} openChat={openChat} go={(where) => {
@@ -237,7 +232,7 @@ export function MishuBoard({ locale, openChat }: { locale: () => string; openCha
       {tab === 'settings' || tab === 'mail' || tab === 'notes' || tab === 'review' ? null : <>
       {error === undefined ? null : <div className="mishu-error">{t.failed}{error}</div>}
       <div className="mishu-workspace-intro">
-        <DigestView digest={board.digest} lang={lang} onPick={pick} onWaiting={() => { setStatus('remember'); setSource('all'); setOpenCard(undefined) }}
+        <DigestView digest={board.digest} lang={lang} onPick={pick}
           askAI={<AskAI topic={{ kind: 'summary' }} lang={lang} locale={locale} openChat={openChat} compact />} />
         <div className="mishu-workspace-tools">
           <details className="mishu-source-health">
@@ -334,6 +329,8 @@ interface CardProps {
   open: boolean
   onToggle: () => void
   onAct: (action: CardAction) => void
+  /** A change made inside the card (a sender rule) hands back the new board. */
+  onBoard: (board: BoardData) => void
 }
 
 /**
@@ -343,7 +340,7 @@ interface CardProps {
  * "keeping" say what this is, where the problem is and what to do; "done for
  * you" stays short and tells the full story underneath.
  */
-function Card({ item, column, lang, locale, busy, label, openChat, open, onToggle, onAct }: CardProps) {
+function Card({ item, column, lang, locale, busy, label, openChat, open, onToggle, onAct, onBoard }: CardProps) {
   const t = TEXT[lang]
   const [detail, setDetail] = useState<MatterDetail | { error: string } | undefined>()
   const explain = item.explain
@@ -415,6 +412,9 @@ function Card({ item, column, lang, locale, busy, label, openChat, open, onToggl
                       <span>{detail.did.map((line, i) => <div key={i}>{line}</div>)}</span>
                     </div>
                   ) : null}
+                  {detail.sender === undefined ? null : (
+                    <SenderRow lang={lang} locale={locale} id={item.id} sender={detail.sender} onBoard={(next) => { onBoard(next); setDetail(undefined) }} />
+                  )}
                   {detail.messages.length > 0 ? (
                     <div className="mishu-messages">
                       <div className="mishu-row-label">{t.messages(detail.messages.length)}</div>
@@ -441,6 +441,52 @@ function Card({ item, column, lang, locale, busy, label, openChat, open, onToggl
           </div>
         </div>
       ) : null}
+    </div>
+  )
+}
+
+/**
+ * "Always promotion" / "always important" for a mail card's sender — said
+ * once, by address or by its whole domain, and the rules stop guessing.
+ */
+function SenderRow({ lang, locale, id, sender, onBoard }: {
+  lang: UiLang; locale: () => string; id: number
+  sender: NonNullable<MatterDetail['sender']>; onBoard: (board: BoardData) => void
+}) {
+  const t = TEXT[lang]
+  const [wholeDomain, setWholeDomain] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [said, setSaid] = useState<string | undefined>()
+  const judge = async (verdict: 'promo' | 'important' | null) => {
+    setBusy(true)
+    const result = await mishuApi.judgeSender(locale(), id, verdict, wholeDomain)
+    setBusy(false)
+    if (!result.ok) { setSaid(result.message); return }
+    setSaid(verdict === null ? t.senderForgot : t.senderSaid(result.pattern, verdict, result.changed))
+    onBoard(result.board)
+  }
+  return (
+    <div className="mishu-row-explain mishu-sender">
+      <span className="mishu-row-label">{t.sender}</span>
+      <span>
+        <span className="mishu-sender-who">{sender.address}</span>
+        {sender.said !== null ? (
+          <span className="mishu-sender-tools">
+            <span className="mishu-hint-inline">{t.senderCurrent(sender.said.pattern, sender.said.verdict)}</span>
+            <button type="button" className="mishu-btn mishu-btn-quiet" disabled={busy} onClick={() => { void judge(null) }}>{t.senderForget}</button>
+          </span>
+        ) : (
+          <span className="mishu-sender-tools">
+            <button type="button" className="mishu-btn" disabled={busy} onClick={() => { void judge('promo') }}>{t.senderPromo}</button>
+            <button type="button" className="mishu-btn" disabled={busy} onClick={() => { void judge('important') }}>{t.senderImportant}</button>
+            <label className="mishu-sender-domain">
+              <input type="checkbox" checked={wholeDomain} onChange={(event) => setWholeDomain(event.target.checked)} />
+              {t.senderWholeDomain(sender.domain)}
+            </label>
+          </span>
+        )}
+        {said === undefined ? null : <div className="mishu-hint">{said}</div>}
+      </span>
     </div>
   )
 }
@@ -755,23 +801,30 @@ async function reconnect(locale: () => string): Promise<boolean> {
  * with its level (a dot and the word, not colour alone), the sorts of things
  * in it and the first few by name. A row brings its group of cards into view.
  */
-function DigestView({ digest, lang, onPick, onWaiting, askAI }: { digest: Digest; lang: UiLang; onPick: (action: string) => void; onWaiting: () => void; askAI: ReactNode }) {
+function DigestView({ digest, lang, onPick, askAI }: { digest: Digest; lang: UiLang; onPick: (action: string) => void; askAI: ReactNode }) {
   const t = TEXT[lang]
   return (
     <div className="mishu-digest">
       <div className="mishu-digest-head">{digest.headline} {askAI}</div>
-      {digest.rows.length === 0 && digest.waiting === 0 ? null : (
-        <div className="mishu-digest-chips">
-          {digest.rows.map((row) => {
-            const named = row.items.map(i => i.name).join(lang === 'zh' ? '、' : ', ')
+      {digest.rows.length === 0 ? null : (
+        <ul className="mishu-digest-rows">
+          {digest.rows.map(row => {
+            const kinds = row.kinds.map(k => (k.count > 1 ? `${k.label} ${k.count}` : k.label)).join(lang === 'zh' ? '，' : ', ')
+            const named = row.items.map(i => (i.detail === null ? i.name : lang === 'zh' ? `${i.name}（${i.detail}）` : `${i.name} (${i.detail})`)).join(' · ')
+            const more = row.count > row.items.length ? (lang === 'zh' ? ' …' : ' …') : ''
             return (
-              <button key={row.action} type="button" className={`mishu-digest-chip ${row.urgency}`} title={`${t.urgency[row.urgency]} · ${named}${row.count > row.items.length ? ' …' : ''}\n${t.digestJump}`} onClick={() => onPick(row.action)}>
-                <i aria-hidden="true" /><span className="mishu-sr">{t.urgency[row.urgency]} </span>{row.label}<b>{row.count}</b>
-              </button>
+              <li key={row.action}>
+                <button type="button" className={`mishu-digest-row ${row.urgency}`} title={t.digestJump} onClick={() => onPick(row.action)}>
+                  <span className="mishu-digest-level"><i aria-hidden="true" />{t.urgency[row.urgency]}</span>
+                  <span className="mishu-digest-label">{row.label}</span>
+                  <span className="mishu-digest-count">{row.count}</span>
+                  <span className="mishu-digest-what">{kinds}{named === '' ? '' : ` — ${named}${more}`}</span>
+                </button>
+              </li>
             )
           })}
-          {digest.waiting > 0 ? <button type="button" className="mishu-digest-chip waiting" onClick={onWaiting}>{t.digestWaiting(digest.waiting)}</button> : null}
-        </div>
+          {digest.waiting > 0 ? <li className="mishu-digest-waiting">{t.digestWaiting(digest.waiting)}</li> : null}
+        </ul>
       )}
     </div>
   )

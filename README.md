@@ -54,9 +54,9 @@ dsh plugin --profile <name> add dsh-mishu
 | **随手贴** | 一张可拖动、可缩放的大桌面，正中是输入框；每记一条，输入框上方多一张邮票似的小卡片，同时贴一张中卡片到桌面上。写了日子的便签自动放到工作台提醒你。中卡片按住哪儿都能拖，点一下打开大卡片，可编辑、设提醒、归档或投递到对话 |
 | **邮件** | 查看邮箱文件夹、搜索和阅读邮件；按需标记、移动、存附件、写信或管理草稿 |
 | **回顾** | 按周、月、季度往回看：做了什么、什么还拖着、小秘书做错了什么 |
-| **设置** | 集中管理来源、提醒规则与渠道、需要确认的操作、语言和数据存储；最下面是「DSH 维护」（更新插件、重启 DSH） |
+| **设置** | 集中管理来源、提醒规则与渠道、需要确认的操作、语言和数据存储 |
 
-**工作台顶部是"今日要点"**：一行总览（今天几件急事、这周几件、不急几件、今天替你关掉几件），下面一排小标签，每类事一个，点一下跳到那一组；「另有 N 件在『我记着』」点一下就切过去。事项按"要你做什么"分五类，来源只是标签：
+**工作台顶部是"今日要点"**：一行总览（今天几件急事、这周几件、不急几件、今天替你关掉几件），下面每类事一行，点哪一行就跳到下面那一组。事项按"要你做什么"分五类，来源只是标签：
 
 | 类别 | 里面是什么 |
 |---|---|
@@ -64,7 +64,7 @@ dsh plugin --profile <name> add dsh-mishu
 | 要你修 | CI 失败、私下的漏洞报告 |
 | 要你办 | 你交代的事（账单、续费、证件）、你答应过要看的反馈、账单邮件 |
 | 要你看一眼 | 对方说已解决、你的 PR 有动态、关注的网页有变化、规则还不认识的 |
-| 知道就行 | fork 跑上游的定时任务、订阅和自动邮件、验证码 |
+| 知道就行 | fork 跑上游的定时任务、订阅、推广和自动邮件、验证码 |
 
 急缓分三档，规则固定、每张卡片都写着为什么：**今天**（有人在等你、漏洞报告、今天到期或过期一周以内、你答应的事到期了、会议邀请）、**这周**（CI 失败、3 天内到期、过期超过一周的——多半已经办了只是没点、对方说已解决）、**不急**（其余只是让你知道的）。
 
@@ -94,7 +94,9 @@ dsh plugin --profile <name> add dsh-mishu
 #### 邮箱
 
 - 支持 IMAP + SMTP 和常见服务商预设。定时分诊只看未读邮件的发件人、收件人、主题等邮件头，不读取正文，也不改变邮箱状态。
+- 能分出推广：除了退订链接，还看群发服务留下的邮件头痕迹、你是不是被密送；每天读一次「已发送」的收件人，你写过信的人来信排在「今天」，没来往过的标出来。邮件卡片上可以点「以后都算推广 / 以后都算重要」，按地址或整个域名记住，随时能撤销。
 - 需要时可进入「邮件」页签阅读、搜索、标记、移动、保存附件、管理文件夹和草稿。删除会先移入废纸篓。
+- 写信时可以先写几句「回复要点」、选个语气，点「+AI 写正文」让 DSH 当前的模型按要点起草正文（不编要点里没有的事实，不编署名）。只有点了才把原信和要点发给模型；写好的只是草稿。
 - 写信、回复、发送草稿和定时发送都要经过确认卡片；移动、标记和彻底删除等操作也会在执行前列出目标邮件供核对。
 - Outlook / Hotmail / Gmail OAuth 尚未支持；这些邮箱需使用服务商提供的应用专用密码。定时发送要求 DSH 保持运行。
 
@@ -118,7 +120,7 @@ dsh plugin --profile <name> add dsh-mishu
 - 数据库默认为 `~/.mishu/mishu.db`（SQLite）；卸载插件不会删除它。默认不收集遥测。
 - 密码和 token 优先存在系统钥匙串。没有系统钥匙串时会退回 `secrets.json`；文件未加密，访问权限按当前系统设置。
 - GitHub 默认只读，`markRead` 默认是 `shadow`（只记录模拟结果，不实际标已读）。
-- 邮件自动分诊只读邮件头，不自动读正文、标已读、移动、删除或发送。发送、回复和定时发送须逐次确认；模型不能根据邮件内容直接执行外部操作。
+- 邮件自动分诊只读邮件头（「已发送」只读收件人），不自动读正文、标已读、移动、删除或发送。「+AI 写正文」只在你点的时候把原信和要点发给当前模型。发送、回复和定时发送须逐次确认；模型不能根据邮件内容直接执行外部操作。
 - 对规则无法确定的 GitHub 通知，目前会交给你判断；还没有模型自动分诊。
 
 ### 进阶设置
@@ -198,9 +200,9 @@ Open **Secretary** from DSH's sidebar, then:
 | **Notes** | Capture in the centered composer; a note with a day in it goes on the board by itself; browse small cards and open one for full editing |
 | **Mail** | Browse folders, search and read messages, and manage drafts or requested actions |
 | **Review** | Look back over a week, month or quarter: what happened, what is dragging, what the secretary got wrong |
-| **Settings** | Configure sources, alert rules and channels, approval boundaries, language and storage; DSH maintenance (update plugins, restart DSH) sits at the bottom |
+| **Settings** | Configure sources, alert rules and channels, approval boundaries, language and storage |
 
-**The top of the board is a digest**: one line of counts (for today, this week, no rush, closed for you today), then a row of small tags, one per kind of action, each taking you to its group of cards. Items are sorted by what they ask of you, with the source as a label: *waiting on you* (repo feedback, review requests, mentions, assignments, a person's mail, invites), *to fix* (failing CI, private vulnerability reports), *to do* (what you told it, promises you made, bills), *to glance at* (solved-by-them, PR activity, watched pages, what the rules do not know) and *just so you know* (fork schedules, newsletters, automated mail, codes). Three levels by fixed rules, each card saying why: **today** (someone waiting, a vulnerability report, due today or overdue up to a week, a promise come due, an invite), **this week** (failing CI, due within 3 days, overdue more than a week — probably done and never marked — solved by them) and **no rush**. One card per thing: when a new period of something repeating comes up while the last one is still open, the last one folds into the new card, which says so; a CI failure on an old release tag folds away once a later tag has run. Folded items are under "Done for you"; reopen one if it was wrong and the rule records the correction. "To handle" is grouped the same way, most urgent first; all of it is computed locally by rules, never by a model.
+**The top of the board is a digest**: one line of counts (for today, this week, no rush, closed for you today), then one row per kind of action; a row takes you to its group of cards. Items are sorted by what they ask of you, with the source as a label: *waiting on you* (repo feedback, review requests, mentions, assignments, a person's mail, invites), *to fix* (failing CI, private vulnerability reports), *to do* (what you told it, promises you made, bills), *to glance at* (solved-by-them, PR activity, watched pages, what the rules do not know) and *just so you know* (fork schedules, newsletters, automated mail, codes). Three levels by fixed rules, each card saying why: **today** (someone waiting, a vulnerability report, due today or overdue up to a week, a promise come due, an invite), **this week** (failing CI, due within 3 days, overdue more than a week — probably done and never marked — solved by them) and **no rush**. One card per thing: when a new period of something repeating comes up while the last one is still open, the last one folds into the new card, which says so; a CI failure on an old release tag folds away once a later tag has run. Folded items are under "Done for you"; reopen one if it was wrong and the rule records the correction. "To handle" is grouped the same way, most urgent first; all of it is computed locally by rules, never by a model.
 
 **Review looks back over a week, a month or a quarter**, with arrows to earlier periods: what came in, what you handled (by kind of action), what was closed for you (by why) and what is still open, next to the period before; what is still dragging (people waiting longest, overdue, put off again and again, open longest); and what the secretary got wrong — items a rule closed that you reopened, reminders that did not arrive, scheduled mail that did not go, notes it could not organise, and when GitHub, a mailbox or a watched page could not be reached. Rules you corrected are listed; one corrected too often is demoted on its own, and "Ask me first" hands its closures to you. Everything is counted locally by fixed rules; +AI turns it into prose. A one-line look back goes out on Mondays, the 1st and the first day of a quarter at the brief time; each can be turned off.
 
@@ -212,7 +214,7 @@ You can also use `/mishu` in a DSH chat for the brief, `/mishu sync` to sync now
 
 **GitHub.** Repository feedback checks selected repositories for issues, pull requests opened by others, reviews, inline comments, Discussions and private vulnerability reports awaiting triage. It checks who spoke last to decide whether a reply is needed. The default interval is 5 minutes for feedback and 30 minutes for private reports, with up to 30 repositories. GitHub notifications sync every 15 minutes and are checked against current issue, PR or CI state. The integration is read-only; marking notifications read is off by default (`shadow` mode only records what it would do).
 
-**Email.** IMAP + SMTP and common provider presets are supported. Scheduled triage reads message headers only and does not change mailbox state. In the Mail tab you can read, search, mark, move, save attachments and manage folders or drafts. Deletes go to Trash first. Sending, replying and scheduling always require an approval card; requested mailbox changes show which messages will be affected. Outlook / Hotmail / Gmail OAuth is not supported yet; use an app password. DSH must be running for scheduled sends.
+**Email.** IMAP + SMTP and common provider presets are supported. Scheduled triage reads message headers only and does not change mailbox state. It tells promotion apart even without an unsubscribe header (a sending service's header marks, or you only in Bcc), reads the recipients of your Sent folder once a day so mail from people you write to comes first, and lets you mark a sender, or a whole domain, as "always promotion" or "always important" from its card. In the compose box, write a few points, pick a tone and press "+AI write the body" to have the DSH model draft it; only then are the original and your points sent to the model, and the result is a draft you edit and send yourself. In the Mail tab you can read, search, mark, move, save attachments and manage folders or drafts. Deletes go to Trash first. Sending, replying and scheduling always require an approval card; requested mailbox changes show which messages will be affected. Outlook / Hotmail / Gmail OAuth is not supported yet; use an app password. DSH must be running for scheduled sends.
 
 **URLs and feeds.** Watch product announcements, pricing pages, job pages, RSS or JSON. Set optional keywords and an interval from 15 minutes to 24 hours. Test a URL before saving it.
 
@@ -222,7 +224,7 @@ You can also use `/mishu` in a DSH chat for the brief, `/mishu sync` to sync now
 
 The default daily brief is at 09:00, with a one-line look back on the day a week, month or quarter ends. Urgent repository feedback, review requests, invitations and due reminders can alert immediately. Quiet hours default to 22:00–08:00 in the browser's time zone. Delivery can use desktop notifications, a Feishu bot, or a DSH scheduled task visible the next time you open DSH.
 
-The SQLite database lives at `~/.mishu/mishu.db` and remains after uninstall. No telemetry is collected. Passwords and tokens use the system keychain when available; otherwise they fall back to an unencrypted `secrets.json`, with access permissions set by the current platform. Email triage does not read bodies or send, move, delete or mark messages automatically. Outbound mail and scheduled sends require confirmation.
+The SQLite database lives at `~/.mishu/mishu.db` and remains after uninstall. No telemetry is collected. Passwords and tokens use the system keychain when available; otherwise they fall back to an unencrypted `secrets.json`, with access permissions set by the current platform. Email triage does not read bodies or send, move, delete or mark messages automatically; "+AI write the body" sends the original and your points to the current model only when you press it. Outbound mail and scheduled sends require confirmation.
 
 ### Current limitations
 

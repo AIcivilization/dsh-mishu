@@ -15,6 +15,7 @@ import { decode, type Lang } from './i18n.ts'
 import { manualExplain, storedExplain, type CardExplain } from './explain.ts'
 import { isActive } from './matters.ts'
 import { mailReportKey, type MailSyncReport } from './mail/sync.ts'
+import { domainOf, ruleFor, senderOfMatter, senderRules, type SenderVerdict } from './mail/senders.ts'
 import { watchReportKey, type WatchReport } from './watch/source.ts'
 import { CATEGORY_LABELS, describeRepeat, occurrence, remindDay, type Category } from './recur.ts'
 import type { Matter, MishuStore } from './store.ts'
@@ -347,6 +348,8 @@ export interface MatterDetail {
   did: string[]
   /** The notifications folded into this item, newest first. */
   messages: Array<{ title: string; at: string; why: string | null }>
+  /** For mail: who sent it, and what you said about that sender, if anything. */
+  sender?: { address: string; domain: string; said: { pattern: string; verdict: SenderVerdict } | null }
 }
 
 /** Everything behind one card: the explanation, what was done, and the notifications it came from. */
@@ -380,5 +383,13 @@ export function buildDetail(store: MishuStore, id: number, options: { now: numbe
     explain: m.source === 'manual' ? manualExplain(store, m, today, now, lang) : storedExplain(m, lang) ?? null,
     did,
     messages: messages.map(x => ({ title: x.title, at: formatMoment(x.updatedAt, now), why: x.why })),
+    ...senderView(store, m),
   }
+}
+
+function senderView(store: MishuStore, m: Matter): Pick<MatterDetail, 'sender'> {
+  const address = senderOfMatter(store, m)
+  if (address === undefined) return {}
+  const said = ruleFor(senderRules(store), address)
+  return { sender: { address, domain: domainOf(address), said: said === undefined ? null : { pattern: said.pattern, verdict: said.verdict } } }
 }

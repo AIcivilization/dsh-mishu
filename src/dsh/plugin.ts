@@ -21,6 +21,7 @@ import { ApprovalRefused, MAIL_APPROVAL_TOOLS, mailApproval, registerMailTools, 
 import { watchPluginManager } from './plugin-manager.ts'
 import { noteHandlers } from './notes-api.ts'
 import { createOrganiser } from './notes-ai.ts'
+import { createReplyWriter } from './mail-ai.ts'
 import { registerNoteTools } from './notes-tools.ts'
 import { ADD_TOOL, addApproval, describeChange, registerTools } from './tools.ts'
 
@@ -90,6 +91,7 @@ export function apply(ctx: Context, config: MishuConfig, runtime = new Runtime(c
     now: Date.now,
     enabled: notesOrganise,
   })
+  runtime.replyWriter = createReplyWriter(ctx, ctx.logger)
 
   ctx.effect(() => {
     runtime.store = MishuStore.open(paths.db)

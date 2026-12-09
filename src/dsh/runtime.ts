@@ -13,7 +13,7 @@ import {
   dueWatches, httpFetch, syncWatch, watchReportKey, watchSources, DEFAULT_NOTIFY, type WatchFetch, type WatchReport, type WatchSource,
   DEFAULT_FEEDBACK, feedbackDue, feedbackSettings, FEEDBACK_REPORT_KEY, syncFeedback, type FeedbackReport, type FeedbackSettings,
   describeMailError, MishuError, prepareMail, sendMail, verifySmtp, claimDraft, draftToCompose, draftView, editDraft, saveDraft,
-  assertCustomFolder, folderPath, recordSync,
+  assertCustomFolder, folderPath, recordSync, CORRESPONDENTS_TTL, knownCorrespondents, saveCorrespondents,
   cancelSchedule as cancelScheduleIn, dueDrafts, scheduledTime, scheduleDraft as scheduleDraftIn,
   MAX_ATTACHMENT_DOWNLOAD, MAX_BATCH,
   type Draft, type DraftPatch, type DraftView, type MailAttachment, type MailBody, type MailCompose, type MailFolder,
@@ -22,6 +22,7 @@ import {
 } from '../core/index.ts'
 import type { MishuConfig } from './config.ts'
 import type { PluginUpdater } from '../core/plugin-update.ts'
+import type { ReplyWriter } from './mail-ai.ts'
 import { ScheduleBridge, type ScheduleLike } from './schedule.ts'
 
 interface Logger { info(message: string): void; warn(message: string): void }
@@ -54,6 +55,8 @@ export class Runtime {
    * The page's "update DSH plugins" button reads and starts it.
    */
   updater: PluginUpdater | undefined
+  /** Drafts a mail from your points with the conversation's model; set by the plugin. */
+  replyWriter: ReplyWriter | undefined
 
   constructor(
     config: MishuConfig,
@@ -549,6 +552,24 @@ export class Runtime {
     return report
   }
 
+  /**
+   * Whom this account has written to, from its Sent folder, at most once a day.
+   * A failure keeps what was known before: sorting still works without it.
+   */
+  private async refreshCorrespondents(store: MishuStore, account: MailAccount, password: string): Promise<void> {
+    if (this.fetcher.correspondents === undefined) return
+    const known = knownCorrespondents(store, account.id)
+    const now = Date.now()
+    if (known !== undefined && now - known.at < CORRESPONDENTS_TTL) return
+    try {
+      const found = await this.fetcher.correspondents(account, password, 500)
+      if (found !== undefined) saveCorrespondents(store, account.id, found, now)
+      this.logger.info(`dsh-mishu: mail #${account.id} sent folder ${found === undefined ? 'not found' : `read (${new Set(found).size} addresses)`}`)
+    } catch (error) {
+      this.logger.warn(`dsh-mishu: mail #${account.id} sent folder unreadable (${(error as Error).message})`)
+    }
+  }
+
   /** One account; the result is also kept as its last report. */
   async syncMailAccount(account: MailAccount): Promise<MailSyncReport | undefined> {
     const store = this.store
@@ -563,6 +584,7 @@ export class Runtime {
       recordSync(store, `mail.${account.id}`, bi(`邮箱 ${account.label}`, `mailbox ${account.label}`), report.error, report.at)
       return report
     }
+    await this.refreshCorrespondents(store, account, password)
     const report = await syncMail({ store, account, fetcher: this.fetcher, password, now: Date.now() })
     recordSync(store, `mail.${account.id}`, bi(`邮箱 ${account.label}`, `mailbox ${account.label}`), report.error, report.at)
     // Counts only: subjects and addresses never go to the log.

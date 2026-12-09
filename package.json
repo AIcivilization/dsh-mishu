@@ -1,6 +1,6 @@
 {
   "name": "dsh-mishu",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "A secretary in DeepSeek Harness that watches, remembers and gets things done: GitHub, mail and watched pages triaged, bills and dates remembered, notes that turn into reminders, in one local-first workbench. · 替你盯着、记着、办掉的小秘书：GitHub、邮件、网页关注、账单和到期事项、随手贴，收在一个本地工作台里。",
   "type": "module",
   "main": "lib/index.js",

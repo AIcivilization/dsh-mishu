@@ -21,8 +21,10 @@ import {
   type AskRequest, type BoardData, type ChannelId, type DeviceState, type NotifySettings, type Category, type Lang, type MailAccount, type MailMarkAction, type MailSyncReport, type MishuStore, type SeriesInput, type UserSettings,
   deleteWatch, describeKeywords, describeWatch, parseKeywords, readWatchBody, resolveWatch, saveWatch, watchById, watchReportKey, watchSources, type WatchInput, type WatchReport, type WatchSource,
   describeFeedback, feedbackRepoChoices, FEEDBACK_MAX_REPOS, FEEDBACK_MAX_INTERVAL, FEEDBACK_MIN_INTERVAL, FEEDBACK_REPORT_KEY, saveFeedbackSettings, type FeedbackInput, type FeedbackReport,
+  judgeSender, senderOfMatter,
 } from '../core/index.ts'
 import { resolveAccount, smtpOf } from '../core/mail/account.ts'
+import { ORIGINAL_CHARS, TONES, type ReplyRequest, type Tone } from './mail-ai.ts'
 import { verifySmtp } from '../core/mail/send.ts'
 import { composeOf, pickAccount } from './mail-tools.ts'
 import type { Runtime } from './runtime.ts'
@@ -273,6 +275,18 @@ export function apiHandlers(runtime: Runtime, clock: () => number = Date.now): R
           throw new ApiError(lang === 'zh' ? `不认识的操作：${String(body.action)}` : `Unknown action: ${String(body.action)}`)
       }
       return { board: board(store, lang) }
+    },
+
+    /** "Always promotion" / "always important" for a mail card's sender; `verdict: null` takes it back. */
+    '/mail/sender': async (body) => {
+      const lang = langOf(body)
+      const store = need(lang)
+      const matter = store.matterById(Number(body.id))
+      const address = matter === undefined ? undefined : senderOfMatter(store, matter)
+      if (address === undefined) throw new ApiError(lang === 'zh' ? '这一项不是邮件，或者找不到发件人' : 'This item is not mail, or its sender is unknown')
+      const verdict = body.verdict === 'promo' || body.verdict === 'important' ? body.verdict : null
+      const result = judgeSender(store, address, body.wholeDomain === true, verdict, clock())
+      return { ...result, board: board(store, lang) }
     },
 
     '/detail': async (body) => {
@@ -744,6 +758,37 @@ export function apiHandlers(runtime: Runtime, clock: () => number = Date.now): R
       })
       const sent = await runtime.sendMail(account.id, mail)
       return { sent, mail: { to: mail.to, cc: mail.cc, bcc: mail.bcc, subject: mail.subject } }
+    },
+
+    /** Which model +AI would write with, so the compose box can say so before you press it. */
+    '/mail/ai-model': async () => ({ model: runtime.replyWriter?.model() ?? null }),
+
+    /**
+     * +AI in the compose box: a body written from your points. Only this call
+     * sends anything to the model — the original (cut short) and your points —
+     * and the answer comes back as text for you to edit; nothing is sent.
+     */
+    '/mail/ai-reply': async (body) => {
+      const lang = langOf(body)
+      const writer = runtime.replyWriter
+      if (writer === undefined) throw new ApiError(lang === 'zh' ? '这个 DSH 没有模型服务，写不了草稿。' : 'This DSH has no model service, so no draft.')
+      const account = mailAccount(body, lang)
+      const mode = ['reply', 'reply-all', 'forward', 'new'].includes(String(body.mode)) ? String(body.mode) as ReplyRequest['mode'] : 'new'
+      const tone = (TONES as readonly string[]).includes(String(body.tone)) ? String(body.tone) as Tone : 'normal'
+      const uid = Number(body.uid)
+      const original = mode !== 'new' && Number.isInteger(uid) && uid > 0
+        ? await runtime.mailRead(account.id, String(body.folder ?? 'INBOX'), uid, ORIGINAL_CHARS)
+        : undefined
+      try {
+        const draft = await writer.write({
+          points: String(body.points ?? ''), tone, mode: original === undefined ? 'new' : mode, me: account.address,
+          ...original === undefined ? {} : { original },
+          ...body.subject === undefined ? {} : { subject: String(body.subject) },
+        }, lang)
+        return { draft }
+      } catch (error) {
+        throw new ApiError((error as Error).message)
+      }
     },
 
     // ── drafts ───────────────────────────────────────────

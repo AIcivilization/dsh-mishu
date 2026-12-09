@@ -13,6 +13,7 @@ import type { MishuStore } from '../store.ts'
 import type { Verdict } from '../github/rules.ts'
 import { presetById, type MailAccount, type MailFetcher, type MailMessage } from './account.ts'
 import { judgeMail } from './rules.ts'
+import { knownCorrespondents, senderRules } from './senders.ts'
 
 export const MAIL_SOURCE = 'mail'
 
@@ -94,9 +95,10 @@ export async function syncMail(options: {
   }
   report.messages = messages.length
 
+  const context = { senders: senderRules(store), correspondents: knownCorrespondents(store, account.id)?.addresses }
   const byMatter = new Map<string, Array<{ m: MailMessage; v: Verdict }>>()
   for (const m of messages) {
-    const v = judgeMail(m, account)
+    const v = judgeMail(m, account, context)
     const list = byMatter.get(v.matterKey) ?? []
     list.push({ m, v })
     byMatter.set(v.matterKey, list)

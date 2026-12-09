@@ -318,6 +318,10 @@ export interface MailMessage {
   precedence: string | null
   /** Carries a calendar invitation (text/calendar part). */
   hasCalendar: boolean
+  /** Reply-To, when there is one. */
+  replyTo?: MailAddress | null
+  /** Marks of a bulk-sending service found in the headers, in words ("Feedback-ID", "退信地址在 bounce.…"). */
+  bulkSignals?: string[]
 }
 
 // ── reading, searching, moving ─────────────────────────────
@@ -458,4 +462,10 @@ export interface MailFetcher {
   renameFolder?(account: MailAccount, password: string, from: string, to: string): Promise<void>
   deleteFolder?(account: MailAccount, password: string, path: string): Promise<void>
   attachment?(account: MailAccount, password: string, folder: string, uid: number, index: number, maxBytes: number): Promise<MailAttachment>
+  /**
+   * Who you have written to: the To and Cc addresses of the newest `max`
+   * messages in the Sent folder, read-only, headers only. `undefined` when
+   * there is no Sent folder to read.
+   */
+  correspondents?(account: MailAccount, password: string, max: number): Promise<string[] | undefined>
 }

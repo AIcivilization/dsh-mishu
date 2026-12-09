@@ -43,16 +43,6 @@ export const STYLES = `
 .mishu-digest-count{color:${MUTED};font-variant-numeric:tabular-nums}
 .mishu-digest-what{min-width:0;color:${MUTED};overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mishu-digest-waiting{font-size:12px;color:${FAINT};padding:4px 6px 0}
-.mishu-digest-chips{display:flex;flex-wrap:wrap;gap:6px}
-.mishu-digest-chip{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12px;color:inherit;background:${LAYER1};border:1px solid ${LINE_STRONG};border-radius:999px;padding:3px 10px;cursor:pointer}
-.mishu-digest-chip:hover{background:${HOVER}}
-.mishu-digest-chip:focus-visible{outline:2px solid ${ACCENT};outline-offset:1px}
-.mishu-digest-chip i{width:7px;height:7px;border-radius:50%;background:${LINE_STRONG};flex:none}
-.mishu-digest-chip.today i{background:${DANGER}}
-.mishu-digest-chip.week i{background:${WARN}}
-.mishu-digest-chip b{font-weight:600;font-variant-numeric:tabular-nums}
-.mishu-digest-chip.waiting{background:transparent;border-style:dashed;color:${MUTED}}
-.mishu-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .mishu-link{font:inherit;font-size:inherit;color:${ACCENT};background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
 .mishu-quick-row{display:flex;align-items:center;gap:6px;margin-bottom:6px}
 .mishu-quick-row .mishu-btn{flex:none}
@@ -61,8 +51,6 @@ export const STYLES = `
 .mishu-hint-more>summary{display:inline;cursor:pointer;color:${ACCENT};list-style:none}
 .mishu-hint-more>summary::-webkit-details-marker{display:none}
 .mishu-hint-more[open]{display:block;margin-top:4px}
-.mishu-maintenance{max-width:760px;box-sizing:border-box;margin-top:16px;padding:12px 14px;border:1px solid ${LINE_STRONG};border-radius:10px}
-.mishu-maintenance h3{margin:0 0 4px;font-size:13px}
 .mishu-banner .mishu-btn{margin-left:8px;color:inherit}
 .mishu-handle-group{scroll-margin-top:12px}
 .mishu-handle-group h3{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:${MUTED};margin:14px 0 4px}
@@ -307,4 +295,11 @@ export const STYLES = `
 .mishu-review-rules .mishu-btn{margin-left:0}
 @media (max-width:720px){.mishu-review-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mishu-review-label{min-width:0}.mishu-review-why{margin-left:0}}
 @media (max-width:520px){.mishu-page{padding:14px 12px 24px}.mishu-main-nav{order:3;width:100%;margin-left:0}.mishu-tabs{flex:1}.mishu-tabs button{flex:1}.mishu-settings-nav{margin-left:auto}.mishu-title>.mishu-dsh-wrap{order:4;margin-left:0}.mishu-board-toolbar{align-items:stretch}.mishu-status-tabs{width:100%;justify-content:stretch}.mishu-status-tabs button{flex:1;justify-content:center;padding-inline:5px}.mishu-source-filter{margin-left:0}.mishu-source-filter select{max-width:none}.mishu-board-toolbar .mishu-add-toggle{margin-left:auto}.mishu-welcome{padding:22px 16px}.mishu-welcome .mishu-actions{flex-direction:column}.mishu-welcome .mishu-actions button{width:100%}}
+.mishu-sender-who { font-family: var(--font-mono, monospace); margin-right: 8px; }
+.mishu-sender-tools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.mishu-sender-domain { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; opacity: .8; }
+.mishu-hint-inline { font-size: 12px; opacity: .8; }
+.mishu-ai-points { border: 1px dashed var(--mishu-line, rgba(127,127,127,.35)); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+.mishu-ai-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mishu-ai-points .mishu-hint { margin: 6px 0 0; }
 `

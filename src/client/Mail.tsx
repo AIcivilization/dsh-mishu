@@ -111,6 +111,14 @@ export function MishuMail({ lang, locale }: { lang: UiLang; locale: () => string
   // Uids ticked in the list. A selection only ever means messages in the
   // folder on screen, and changing folder is the same as unticking everything.
   const [picked, setPicked] = useState<number[]>([])
+  // +AI in the composer: your points, the tone, the model it would use, and
+  // the body as it was before the last draft (so one click puts it back).
+  const [points, setPoints] = useState('')
+  const [tone, setTone] = useState<'normal' | 'formal' | 'brief' | 'warm'>('normal')
+  const [aiModel, setAiModel] = useState<string | null | undefined>()
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiError, setAiError] = useState<string | undefined>()
+  const [beforeAi, setBeforeAi] = useState<string | undefined>()
 
   const fail = (result: { ok: false; message: string } | { ok: true }) => {
     if (!result.ok) setError(result.message)
@@ -499,6 +507,32 @@ export function MishuMail({ lang, locale }: { lang: UiLang; locale: () => string
     })
   }
 
+  const composerOpen = composing !== undefined
+  useEffect(() => {
+    if (!composerOpen) { setPoints(''); setAiError(undefined); setBeforeAi(undefined); return }
+    void mailApi.aiModel(locale()).then(r => setAiModel(r.ok ? r.model : null))
+  }, [composerOpen, locale])
+
+  /** Write the body from your points; a quoted original under it stays where it is. */
+  const draftWithAi = async () => {
+    if (composing === undefined || aiBusy) return
+    if (points.trim() === '') { setAiError(t.aiNeedPoints); return }
+    setAiBusy(true)
+    setAiError(undefined)
+    const result = await mailApi.aiReply(locale(), account, {
+      points, tone,
+      mode: answering?.mode ?? 'new',
+      ...answering === undefined ? { subject: composing.subject } : { folder: answering.folder, uid: answering.uid },
+    })
+    setAiBusy(false)
+    if (!result.ok) { setAiError(result.message); return }
+    const current = composing.text
+    const cut = current.search(/\n\n(> |---------- Forwarded message)/)
+    const tail = cut >= 0 ? current.slice(cut) : ''
+    setBeforeAi(current)
+    setComposing({ ...composing, text: `${result.draft.text}${tail}` })
+  }
+
   const messages = found !== undefined ? found.messages : (page?.messages ?? [])
   const total = found !== undefined ? found.messages.length : (page?.total ?? 0)
   const folderChoices = useMemo(() => {
@@ -723,6 +757,24 @@ export function MishuMail({ lang, locale }: { lang: UiLang; locale: () => string
           <label className="mishu-field">{t.mailSubject}
             <input value={composing.subject} onChange={(event) => setComposing({ ...composing, subject: event.target.value })} />
           </label>
+          <div className="mishu-ai-points">
+            <label className="mishu-field">{t.aiPoints}
+              <textarea rows={2} value={points} placeholder={answering === undefined ? t.aiPointsNewPlaceholder : t.aiPointsPlaceholder} onChange={(event) => setPoints(event.target.value)} />
+            </label>
+            <div className="mishu-ai-row">
+              <select value={tone} onChange={(event) => setTone(event.target.value as typeof tone)} aria-label={t.aiTone}>
+                {(['normal', 'formal', 'brief', 'warm'] as const).map(value => <option key={value} value={value}>{t.aiTones[value]}</option>)}
+              </select>
+              <button type="button" className="mishu-ai" disabled={aiBusy || aiModel === null} onClick={() => { void draftWithAi() }}>
+                {aiBusy ? t.aiWriting : t.aiWrite}
+              </button>
+              {beforeAi === undefined ? null : (
+                <button type="button" className="mishu-btn mishu-btn-quiet" onClick={() => { setComposing({ ...composing, text: beforeAi }); setBeforeAi(undefined) }}>{t.aiUndo}</button>
+              )}
+            </div>
+            <p className="mishu-hint">{aiModel === null ? t.aiNoModel : t.aiPrivacy(aiModel ?? '…', answering !== undefined)}</p>
+            {aiError === undefined ? null : <div className="mishu-danger">{aiError}</div>}
+          </div>
           <label className="mishu-field">{t.mailBody}
             <textarea rows={10} value={composing.text} onChange={(event) => setComposing({ ...composing, text: event.target.value })} />
           </label>

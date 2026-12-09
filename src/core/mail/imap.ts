@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto'
 import { ImapFlow } from 'imapflow'
 import type { Readable } from 'node:stream'
 import { stripHtml, truncateText, tidy } from './parse.ts'
+import { BULK_HEADERS, bulkSignals } from './senders.ts'
 import type {
   MailAccount,
   MailAddress,
@@ -31,7 +32,9 @@ import type {
   MailSummary,
 } from './account.ts'
 
-const HEADERS = ['list-id', 'list-unsubscribe', 'auto-submitted', 'precedence', 'references']
+const HEADERS = ['list-id', 'list-unsubscribe', 'auto-submitted', 'precedence', 'references', ...BULK_HEADERS]
+/** Messages of the Sent folder read for whom you have written to. */
+const MAX_SENT = 500
 /** Newest unread messages looked at per sync. */
 const MAX_MESSAGES = 200
 /** Newest messages a local header search will look through. */
@@ -127,6 +130,7 @@ interface Envelope {
   messageId?: string
   inReplyTo?: string
   from?: Array<{ name?: string; address?: string }>
+  replyTo?: Array<{ name?: string; address?: string }>
   to?: Array<{ name?: string; address?: string }>
   cc?: Array<{ name?: string; address?: string }>
 }
@@ -153,6 +157,8 @@ export function toMailMessage(fetched: Fetched, accountId: number): MailMessage 
   const references = (headers.get('references') ?? '').split(/\s+/).filter(Boolean)
   const messageId = env.messageId ?? null
   const threadRoot = references[0] ?? env.inReplyTo ?? messageId ?? `uid:${fetched.uid}`
+  const from = env.from?.[0] === undefined ? null : toAddress(env.from[0])
+  const replyTo = env.replyTo?.[0] === undefined ? null : toAddress(env.replyTo[0])
   return {
     id: `mail:${accountId}:${hashId(messageId ?? `uid:${fetched.uid}`)}`,
     uid: fetched.uid,
@@ -160,7 +166,7 @@ export function toMailMessage(fetched: Fetched, accountId: number): MailMessage 
     threadRoot,
     subject: env.subject ?? '',
     date: messageTime(fetched),
-    from: env.from?.[0] === undefined ? null : toAddress(env.from[0]),
+    from,
     to: (env.to ?? []).map(toAddress),
     cc: (env.cc ?? []).map(toAddress),
     listId: headers.get('list-id') ?? null,
@@ -168,6 +174,8 @@ export function toMailMessage(fetched: Fetched, accountId: number): MailMessage 
     autoSubmitted: headers.get('auto-submitted') ?? null,
     precedence: headers.get('precedence') ?? null,
     hasCalendar: hasCalendarPart(fetched.bodyStructure),
+    replyTo,
+    bulkSignals: bulkSignals(headers, from, replyTo),
   }
 }
 
@@ -326,6 +334,25 @@ export class ImapFetcher implements MailFetcher {
         messages.push(toMailMessage(fetched as Fetched, account.id))
       }
       return messages
+    })
+  }
+
+  async correspondents(account: MailAccount, password: string, max: number): Promise<string[] | undefined> {
+    const sent = await withClient(account, password, async client => {
+      const rows = await client.list()
+      return rows.find(row => row.specialUse === '\\Sent')?.path ??
+        rows.find(row => /^(sent|sent items|sent messages|sent mail|已发送|已发送邮件|已发邮件|寄件備份)$/i.test(row.name))?.path
+    })
+    if (sent === undefined) return undefined
+    return await withMailbox(account, password, sent, 'read', async (client, exists) => {
+      if (exists === 0) return []
+      const from = Math.max(1, exists - Math.min(max, MAX_SENT) + 1)
+      const found: string[] = []
+      for await (const fetched of client.fetch(`${from}:${exists}`, { envelope: true })) {
+        const env = (fetched as Fetched).envelope ?? {}
+        for (const a of [...env.to ?? [], ...env.cc ?? []]) if (a.address !== undefined) found.push(a.address.toLowerCase())
+      }
+      return found
     })
   }
 

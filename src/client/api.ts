@@ -42,6 +42,8 @@ export const mishuApi = {
   action: (lang: string, target: 'matter' | 'series', id: number, action: string, days?: number) =>
     post<{ board: BoardData }>('/action', { lang, target, id, action, ...days === undefined ? {} : { days } }),
   detail: (lang: string, id: number) => post<{ detail: MatterDetail }>('/detail', { lang, id }),
+  judgeSender: (lang: string, id: number, verdict: 'promo' | 'important' | null, wholeDomain: boolean) =>
+    post<{ pattern: string; changed: number; board: BoardData }>('/mail/sender', { lang, id, verdict, wholeDomain }),
   preview: (lang: string, item: NewItem) => post<{ text: string }>('/preview', { lang, item }),
   add: (lang: string, item: NewItem) => post<{ id: number; board: BoardData }>('/add', { lang, item }),
   ask: (lang: string, ask: AskTopic) => post<{ prompt: string }>('/ask', { lang, ask }),
@@ -339,6 +341,11 @@ export const mailApi = {
     post<{ sent: { messageId: string; accepted: string[]; rejected: string[]; response: string } }>('/mail/send', { lang, account, ...draft }),
   reply: (lang: string, account: number | undefined, folder: string, uid: number, mode: 'reply' | 'reply-all' | 'forward', text: string, options: { to?: string; cc?: string; bcc?: string; attachments?: string[] } = {}) =>
     post<{ sent: { messageId: string; accepted: string[]; rejected: string[]; response: string } }>('/mail/reply', { lang, account, folder, uid, mode, text, ...options }),
+  aiModel: (lang: string) => post<{ model: string | null }>('/mail/ai-model', { lang }),
+  aiReply: (lang: string, account: number | undefined, request: {
+    points: string; tone: 'normal' | 'formal' | 'brief' | 'warm'; mode: 'reply' | 'reply-all' | 'forward' | 'new'
+    folder?: string; uid?: number; subject?: string
+  }) => post<{ draft: { text: string; model: string } }>('/mail/ai-reply', { lang, account, ...request }),
   drafts: (lang: string, account: number | undefined) => post<{ drafts: DraftView[] }>('/mail/draft/list', { lang, account }),
   saveDraft: (lang: string, account: number | undefined, draft: MailDraft) => post<{ draft: DraftView }>('/mail/draft/save', { lang, account, ...draft }),
   editDraft: (lang: string, account: number | undefined, draftId: string, revision: number, draft: MailDraft) =>

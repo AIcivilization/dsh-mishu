@@ -62,6 +62,10 @@ export const REASON_LABELS: Record<string, Bi> = {
   'mail-newsletter': bi('群发邮件', 'bulk mail'),
   'mail-automated': bi('自动发送的邮件', 'automated mail'),
   'mail-cc': bi('只是抄送', 'Cc only'),
+  'mail-promo': bi('推广邮件', 'promotion'),
+  'mail-promo-rule': bi('你说过算推广', 'marked as promotion'),
+  'mail-known': bi('来往过的人写来的', 'from someone you write to'),
+  'mail-important': bi('你说过重要的发件人', 'a sender you marked important'),
   'read-in-mail': bi('你在邮箱里看过了', 'read in your mail'),
   'account-removed': bi('邮箱账户已移除', 'mail account removed'),
   'watch-new': bi('有新内容', 'new entries'),
@@ -79,7 +83,7 @@ export function reasonLabel(reason: string | null, lang: Lang): string {
 /** GitHub matters in the order they usually deserve attention. */
 /** Source items in the order they usually deserve attention: someone waiting on you first. */
 const PRIORITY = [
-  'feedback-security', 'review-requested', 'mentioned', 'assigned', 'feedback-new', 'feedback-reply', 'feedback-promised', 'mail-invite', 'mail-to-you', 'mail-bill',
+  'feedback-security', 'review-requested', 'mentioned', 'assigned', 'feedback-new', 'feedback-reply', 'feedback-promised', 'mail-invite', 'mail-important', 'mail-known', 'mail-to-you', 'mail-bill',
   'feedback-waiting', 'your-pr', 'commit-comment', 'ci-failing', 'fork-upstream-schedule', 'check-failed', 'unclassified',
 ]
 

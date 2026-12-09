@@ -49,7 +49,11 @@ export { claimDraft, DRAFT_FIELDS, draftToCompose, draftView, editDraft, MAX_DRA
 export { assertCustomFolder, folderPath, isSystemFolder } from './mail/folder.ts'
 export { cancelSchedule, dueDrafts, isScheduled, scheduledTime, scheduleDraft } from './mail/schedule.ts'
 export type { Draft, DraftPatch, DraftState, NewDraft } from './store.ts'
-export { judgeMail } from './mail/rules.ts'
+export { judgeMail, type MailContext } from './mail/rules.ts'
+export {
+  bulkSignals, CORRESPONDENTS_TTL, domainOf, forgetCorrespondents, judgeSender, knownCorrespondents, ruleFor, senderOfMatter, saveCorrespondents, senderPattern, senderRules, setSenderRule,
+  type SenderRule, type SenderVerdict,
+} from './mail/senders.ts'
 export { describeMailError, MAIL_SOURCE, mailReportKey, syncMail, type MailSyncReport } from './mail/sync.ts'
 export { findProgram } from './exec.ts'
 export { deleteFeishu, DesktopChannel, FeishuChannel, saveFeishu, FEISHU_WEBHOOK } from './channels.ts'
