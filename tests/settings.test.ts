@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { findProgram, usualDirs } from '../src/core/exec.ts'
 import type { FetchLike } from '../src/core/github/client.ts'
-import { GITHUB_SECRET, resolveGithubToken, saveGithubToken } from '../src/core/github/token.ts'
+import { GITHUB_CLIENT_ID, GITHUB_SECRET, resolveGithubToken, saveGithubToken } from '../src/core/github/token.ts'
 import { bi } from '../src/core/i18n.ts'
 import { FileSecrets, KeychainOrFile, MemorySecrets } from '../src/core/secrets.ts'
 import { mailAccounts, saveMailAccount } from '../src/core/settings.ts'
@@ -163,4 +163,83 @@ test('a mail account on a computer without a keychain keeps its password in the 
   assert.equal(view.secrets.file?.path, path)
   assert.deepEqual(view.accounts.map(a => a.hasPassword), [true])
   assert.equal(await runtime.mailPassword(1), 'app-password-x')
+})
+
+const HOUR = 3_600_000
+const SIGNED_IN_AT = 10 * HOUR
+const OLD_TOKEN = `gho_${'a1'.repeat(18)}`
+const NEW_TOKEN = `gho_${'a2'.repeat(18)}`
+const OLD_REFRESH = `ghr_${'b1'.repeat(18)}`
+const NEW_REFRESH = `ghr_${'b2'.repeat(18)}`
+
+function signedInGrant(expiresAt = SIGNED_IN_AT): string {
+  return JSON.stringify({ v: 1, access_token: OLD_TOKEN, refresh_token: OLD_REFRESH, expires_at: expiresAt, refresh_expires_at: 1000 * HOUR })
+}
+
+test('a GitHub sign-in renews itself shortly before the access token expires, keeping the rotated refresh token', async () => {
+  const env = 'DSH_MISHU_TEST_TOKEN_RENEW'
+  const secrets = new MemorySecrets()
+  await secrets.set(GITHUB_SECRET, signedInGrant())
+  const sent: Array<{ url: string; fields: Record<string, string> }> = []
+  const post = async (url: string, init: { method: string; headers: Record<string, string>; body: string }) => {
+    sent.push({ url, fields: Object.fromEntries(new URLSearchParams(init.body)) })
+    return { status: 200, text: async () => JSON.stringify({ access_token: NEW_TOKEN, expires_in: 28800, refresh_token: NEW_REFRESH, refresh_token_expires_in: 15897600, token_type: 'bearer', scope: 'notifications,repo' }) }
+  }
+
+  // Well before the expiry the stored token is used as it is.
+  assert.deepEqual(await resolveGithubToken({ envName: env, useGhCli: false, secrets, post, now: () => 1 * HOUR }), { token: OLD_TOKEN, from: 'keychain' })
+  assert.equal(sent.length, 0)
+
+  // Within five minutes of the expiry it spends the refresh token once.
+  const at = SIGNED_IN_AT - 60_000
+  assert.deepEqual(await resolveGithubToken({ envName: env, useGhCli: false, secrets, post, now: () => at }), { token: NEW_TOKEN, from: 'keychain' })
+  assert.deepEqual(sent, [{ url: 'https://github.com/login/oauth/access_token', fields: { client_id: GITHUB_CLIENT_ID, grant_type: 'refresh_token', refresh_token: OLD_REFRESH } }])
+  assert.deepEqual(JSON.parse((await secrets.get(GITHUB_SECRET))!), {
+    v: 1,
+    access_token: NEW_TOKEN,
+    refresh_token: NEW_REFRESH,
+    expires_at: at + 28800_000,
+    refresh_expires_at: at + 15897600_000,
+  }, 'the new pair, including the rotated refresh token, is what gets kept')
+})
+
+test('two looks that notice the expiry together spend the refresh token once', async () => {
+  const env = 'DSH_MISHU_TEST_TOKEN_RENEW_ONCE'
+  const secrets = new MemorySecrets()
+  await secrets.set(GITHUB_SECRET, signedInGrant())
+  let calls = 0
+  const post = async () => {
+    calls++
+    await new Promise(resolve => setTimeout(resolve, 5))
+    return { status: 200, text: async () => JSON.stringify({ access_token: NEW_TOKEN, expires_in: 28800, refresh_token: NEW_REFRESH, refresh_token_expires_in: 15897600 }) }
+  }
+  const options = { envName: env, useGhCli: false, secrets, post, now: () => SIGNED_IN_AT }
+  const [a, b] = await Promise.all([resolveGithubToken(options), resolveGithubToken(options)])
+  assert.deepEqual(a, { token: NEW_TOKEN, from: 'keychain' })
+  assert.deepEqual(b, { token: NEW_TOKEN, from: 'keychain' })
+  assert.equal(calls, 1, 'GitHub kills a refresh token on first use; a second request would fail')
+})
+
+test('a dead refresh token asks for a new sign-in; a network blip keeps the grant for the next try', async () => {
+  const env = 'DSH_MISHU_TEST_TOKEN_RENEW_FAIL'
+  const secrets = new MemorySecrets()
+  await secrets.set(GITHUB_SECRET, signedInGrant())
+
+  const offline = await resolveGithubToken({ envName: env, useGhCli: false, secrets, post: async () => { throw new Error('getaddrinfo ENOTFOUND github.com') }, now: () => SIGNED_IN_AT })
+  assert.ok('error' in offline)
+  assert.match(offline.error.zh, /续期失败（连不上 GitHub）/)
+  assert.equal(await secrets.get(GITHUB_SECRET), signedInGrant(), 'kept, so the next look can try again')
+
+  const dead = await resolveGithubToken({ envName: env, useGhCli: false, secrets, post: async () => ({ status: 200, text: async () => JSON.stringify({ error: 'bad_refresh_token', error_description: 'The refresh token passed is incorrect or expired.' }) }), now: () => SIGNED_IN_AT })
+  assert.ok('error' in dead)
+  assert.match(dead.error.zh, /重新用 GitHub 登录一次/)
+  assert.equal(await secrets.get(GITHUB_SECRET), undefined, 'the dead pair is not left to fail every look with 401')
+
+  // A grant past its refresh token's own lifetime never calls GitHub.
+  await secrets.set(GITHUB_SECRET, JSON.stringify({ v: 1, access_token: OLD_TOKEN, refresh_token: OLD_REFRESH, expires_at: SIGNED_IN_AT, refresh_expires_at: 2 * HOUR }))
+  let called = false
+  const late = await resolveGithubToken({ envName: env, useGhCli: false, secrets, post: async () => { called = true; return { status: 200, text: async () => '{}' } }, now: () => SIGNED_IN_AT })
+  assert.ok('error' in late)
+  assert.equal(called, false)
+  assert.equal(await secrets.get(GITHUB_SECRET), undefined)
 })

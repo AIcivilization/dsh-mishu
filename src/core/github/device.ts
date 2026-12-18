@@ -13,7 +13,9 @@
 import { bi, MishuError, type Bi } from '../i18n.ts'
 import type { SecretStore } from '../secrets.ts'
 import type { FetchLike } from './client.ts'
-import { saveGithubToken } from './token.ts'
+import { postForm, saveGithubGrant, type PostLike } from './token.ts'
+
+export type { PostLike } from './token.ts'
 
 /** Notifications, and repo so CI runs, pull requests and issues of private repositories can be looked up. */
 export const DEVICE_SCOPES = 'notifications repo'
@@ -23,9 +25,6 @@ export type DeviceState =
   | { state: 'waiting'; userCode: string; verificationUri: string; expiresAt: number }
   | { state: 'done'; login: string }
   | { state: 'failed'; message: Bi }
-
-/** `fetch` with a form body, which the device flow endpoints take. */
-export type PostLike = (url: string, init: { method: 'POST'; headers: Record<string, string>; body: string }) => Promise<{ status: number; text(): Promise<string> }>
 
 interface Options {
   clientId: string
@@ -92,7 +91,18 @@ export class GithubDeviceLogin {
         })
         if (stale()) return
         if (typeof answer.access_token === 'string' && answer.access_token !== '') {
-          const { login } = await saveGithubToken(this.options.secrets, answer.access_token, this.options.fetch)
+          // Expiring tokens come with a refresh token and lifetimes; keep all of it so the sign-in renews itself.
+          const now = this.now()
+          const seconds = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined
+          const refreshToken = typeof answer.refresh_token === 'string' && answer.refresh_token !== '' ? answer.refresh_token : undefined
+          const expiresIn = seconds(answer.expires_in)
+          const refreshExpiresIn = seconds(answer.refresh_token_expires_in)
+          const { login } = await saveGithubGrant(this.options.secrets, {
+            accessToken: answer.access_token,
+            ...refreshToken === undefined ? {} : { refreshToken },
+            ...expiresIn === undefined ? {} : { expiresAt: now + expiresIn * 1000 },
+            ...refreshExpiresIn === undefined ? {} : { refreshExpiresAt: now + refreshExpiresIn * 1000 },
+          }, this.options.fetch === undefined ? {} : { fetch: this.options.fetch })
           if (!stale()) this.current = { state: 'done', login }
           return
         }
@@ -118,19 +128,8 @@ export class GithubDeviceLogin {
     }
   }
 
-  private async form(url: string, fields: Record<string, string>): Promise<Record<string, unknown>> {
-    const post = this.options.post ?? (globalThis.fetch as unknown as PostLike)
-    const response = await post(url, {
-      method: 'POST',
-      headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'dsh-mishu' },
-      body: new URLSearchParams(fields).toString(),
-    })
-    const text = await response.text()
-    try {
-      return JSON.parse(text) as Record<string, unknown>
-    } catch {
-      return { error: `http_${response.status}`, error_description: text.slice(0, 200) }
-    }
+  private form(url: string, fields: Record<string, string>): Promise<Record<string, unknown>> {
+    return postForm(this.options.post, url, fields)
   }
 
   private now(): number {

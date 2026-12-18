@@ -50,6 +50,23 @@ test('signing in with GitHub: a code to enter, then the token lands in the keych
   assert.equal(sent[1]!.fields.grant_type, 'urn:ietf:params:oauth:grant-type:device_code')
 })
 
+test('a sign-in that comes with a refresh token keeps it, so it can renew itself later', async () => {
+  const secrets = new MemorySecrets()
+  const refresh = `ghr_${'c3'.repeat(18)}`
+  const { post } = github([{ access_token: TOKEN, refresh_token: refresh, expires_in: 28800, refresh_token_expires_in: 15897600, token_type: 'bearer' }])
+  const login = new GithubDeviceLogin({ clientId: 'Iv1.example', secrets, post, fetch: api, sleep: async () => {}, now: () => 1_000_000 })
+
+  await login.start()
+  assert.deepEqual(await settle(login), { state: 'done', login: 'example-user' })
+  assert.deepEqual(JSON.parse(await secrets.get(GITHUB_SECRET) ?? ''), {
+    v: 1,
+    access_token: TOKEN,
+    refresh_token: refresh,
+    expires_at: 1_000_000 + 28800_000,
+    refresh_expires_at: 1_000_000 + 15897600_000,
+  })
+})
+
 test('a cancelled, expired or unconfigured sign-in says what happened', async () => {
   const denied = new GithubDeviceLogin({ clientId: 'Iv1.example', secrets: new MemorySecrets(), post: github([{ error: 'access_denied' }]).post, sleep: async () => {}, now: () => 0 })
   await denied.start()

@@ -487,9 +487,9 @@ export class Runtime {
     }
   }
 
-  /** The GitHub token: environment, then the keychain, then the GitHub CLI. */
+  /** The GitHub token: environment, then the keychain, then the GitHub CLI. A signed-in grant renews itself when it is about to expire. */
   githubToken(): Promise<TokenResult> {
-    return resolveGithubToken({ envName: this.config.github.tokenEnv, useGhCli: this.config.github.useGhCli, secrets: this.secrets })
+    return resolveGithubToken({ envName: this.config.github.tokenEnv, useGhCli: this.config.github.useGhCli, secrets: this.secrets, clientId: this.config.github.clientId })
   }
 
   private async syncGithubNow(store: MishuStore): Promise<void> {

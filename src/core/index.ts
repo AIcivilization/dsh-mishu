@@ -20,7 +20,7 @@ export {
 export { CLOSING_REASONS, judge, type Explain, type Verdict } from './github/rules.ts'
 export { syncGithub, type GithubSyncReport, type MarkReadMode } from './github/sync.ts'
 export { DEVICE_SCOPES, GithubDeviceLogin, type DeviceState } from './github/device.ts'
-export { deleteGithubToken, GITHUB_CLIENT_ID, GITHUB_SECRET, NEW_TOKEN_URL, resolveGithubToken, saveGithubToken, type TokenResult, type TokenSource } from './github/token.ts'
+export { deleteGithubToken, GITHUB_CLIENT_ID, GITHUB_SECRET, NEW_TOKEN_URL, resolveGithubToken, saveGithubGrant, saveGithubToken, type GithubGrant, type TokenResult, type TokenSource } from './github/token.ts'
 export { bi, decode, detectLang, errorText, LANGS, MishuError, pick, type Bi, type Lang } from './i18n.ts'
 export {
   addSeries, describeActiveSeries, describeSeries, resolveSeries, stopSeries, tickManual, upcoming,
