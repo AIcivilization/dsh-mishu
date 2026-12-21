@@ -7,7 +7,7 @@ import { findProgram, usualDirs } from '../src/core/exec.ts'
 import type { FetchLike } from '../src/core/github/client.ts'
 import { GITHUB_CLIENT_ID, GITHUB_SECRET, resolveGithubToken, saveGithubToken } from '../src/core/github/token.ts'
 import { bi } from '../src/core/i18n.ts'
-import { FileSecrets, KeychainOrFile, MemorySecrets } from '../src/core/secrets.ts'
+import { FileSecrets, KeychainOrFile, MemorySecrets, systemSecrets } from '../src/core/secrets.ts'
 import { mailAccounts, saveMailAccount } from '../src/core/settings.ts'
 import { MishuStore } from '../src/core/store.ts'
 import { apiHandlers } from '../src/dsh/api.ts'
@@ -242,4 +242,47 @@ test('a dead refresh token asks for a new sign-in; a network blip keeps the gran
   assert.ok('error' in late)
   assert.equal(called, false)
   assert.equal(await secrets.get(GITHUB_SECRET), undefined)
+})
+
+test('a long secret goes through macOS security batch mode whole and is read back', posixOnly, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mishu-keychain-'))
+  const stored = join(dir, 'stored.json')
+  const calls = join(dir, 'calls.jsonl')
+  const body = [
+    '#!/usr/bin/env node',
+    "import { readFileSync, writeFileSync, appendFileSync, existsSync, unlinkSync } from 'node:fs'",
+    `const stored = ${JSON.stringify(stored)}`,
+    `const calls = ${JSON.stringify(calls)}`,
+    'const args = process.argv.slice(2)',
+    "if (args[0] === 'list-keychains') process.exit(0)",
+    "if (args[0] === '-i') {",
+    "  const line = readFileSync(0, 'utf8').trimEnd()",
+    "  appendFileSync(calls, JSON.stringify({ args, line }) + '\\n')",
+    "  writeFileSync(stored, JSON.parse(line.slice(line.indexOf(' -w ') + 4)))",
+    '  process.exit(0)',
+    '}',
+    "if (args[0] === 'find-generic-password') {",
+    '  if (!existsSync(stored)) process.exit(44)',
+    "  process.stdout.write(readFileSync(stored, 'utf8') + '\\n')",
+    '  process.exit(0)',
+    '}',
+    "if (args[0] === 'delete-generic-password') { if (existsSync(stored)) unlinkSync(stored); process.exit(0) }",
+    'process.exit(1)',
+  ].join('\n')
+  writeFileSync(join(dir, 'security'), body, { mode: 0o755 })
+
+  const oldPath = process.env.PATH
+  process.env.PATH = `${dir}:${oldPath ?? ''}`
+  try {
+    const keychain = systemSecrets('darwin')
+    const grant = JSON.stringify({ v: 1, access_token: OLD_TOKEN, refresh_token: OLD_REFRESH, expires_at: SIGNED_IN_AT, refresh_expires_at: 1000 * HOUR })
+    assert.ok(grant.length > 128)
+    await keychain.set(GITHUB_SECRET, grant)
+    assert.equal(await keychain.get(GITHUB_SECRET), grant, 'the whole grant survives')
+    const logged = JSON.parse(readFileSync(calls, 'utf8').trim()) as { args: string[]; line: string }
+    assert.deepEqual(logged.args, ['-i'], 'batch mode, not the 128-byte prompt')
+    assert.equal(logged.line.slice(logged.line.indexOf(' -w ') + 4), JSON.stringify(grant), 'the quoted secret reaches security through stdin in full')
+  } finally {
+    process.env.PATH = oldPath
+  }
 })

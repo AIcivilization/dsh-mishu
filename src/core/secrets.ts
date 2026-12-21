@@ -66,6 +66,11 @@ function checkSecret(secret: string): void {
   if (secret === '' || /[\r\n]/.test(secret)) throw new Error('the password is empty or has a line break')
 }
 
+/** Quote one argument for `security -i`, whose command language is shell-like. */
+function keychainCommandArg(value: string): string {
+  return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
+}
+
 class MacKeychain implements SecretStore {
   readonly kind = 'macos' as const
   private readonly security = new Helper('security')
@@ -82,9 +87,20 @@ class MacKeychain implements SecretStore {
   async set(account: string, secret: string) {
     checkAccount(account)
     checkSecret(secret)
-    // `-w` last: security prompts twice and reads both answers from stdin.
-    const r = await this.security.run(['add-generic-password', '-U', '-s', SERVICE, '-a', account, '-l', `${SERVICE} ${account}`, '-w'], `${secret}\n${secret}\n`)
+    // The `-w` prompt reads through a 128-byte buffer and silently drops the
+    // rest. A GitHub sign-in grant (access token, refresh token and expiry)
+    // is longer than that. Batch mode reads the same stdin without the cap;
+    // the secret is still never on the command line.
+    const command = `add-generic-password -U -s ${SERVICE} -a ${account} -l ${keychainCommandArg(`${SERVICE} ${account}`)} -w ${keychainCommandArg(secret)}\n`
+    const r = await this.security.run(['-i'], command)
     if (r.code !== 0) throw new Error(`Keychain refused to save the password (${r.stderr.trim() || r.code})`)
+    // A truncated write looks saved but makes every API call 401. Do not let
+    // that pass for success: read it back and say so.
+    const stored = await this.get(account)
+    if (stored !== secret) {
+      await this.delete(account)
+      throw new Error('Keychain stored the password incompletely; it was removed, please try again')
+    }
   }
   async delete(account: string) {
     checkAccount(account)
