@@ -41,6 +41,12 @@
   },
   "homepage": "https://github.com/AIcivilization/dsh-mishu#readme",
   "author": "AIcivilization",
+  "contributors": [
+    {
+      "name": "hectorchou",
+      "url": "https://github.com/hectorchou"
+    }
+  ],
   "files": [
     "lib",
     "locale",

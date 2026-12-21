@@ -255,3 +255,7 @@ src/core/github/   REST client → current-state facts → rules → sync
 src/dsh/           plugin shell, config, timers, /mishu, agent tools and board API
 src/client/        React UI for the board, notes, mail and settings
 ```
+
+## Contributors · 贡献者
+
+- [hectorchou](https://github.com/hectorchou) — 修复 macOS 钥匙串截断 GitHub 登录凭据导致 401（[#1](https://github.com/AIcivilization/dsh-mishu/pull/1)）
